@@ -21,14 +21,26 @@ A free, privacy-first progressive web app (PWA) that extracts food labels with y
 
 ---
 
-## Live Mobile Preview
+## Visual Showcase (Mobile 2× Retina)
 
-Real captures from Android Chrome showing the **radial score dial**, **KPI cards**, **tabbed breakdown**, and **4-stage SSE scanning pipeline**:
+Every screenshot below is captured live from the app running at mobile viewport (`412×915 @2×`), showing the **3D hero**, **radial score dial**, **normalized nutrition bars**, **ingredient donut chart**, and **verified safety radar timeline**:
 
-| Analysis Result (Score Dial & KPIs) | Label Preview During Scan | Live 4-Stage Pipeline |
+| Home (3D Leaf Hero) | Score Overview (`49 / Malo`) | Sticky Score & Caps |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/shot_home2.png" alt="Live analysis result with radial score dial" width="260" /> | <img src="docs/screenshots/shot_cart.png" alt="Nutrition label preview during active scan" width="260" /> | <img src="docs/screenshots/shot_result.png" alt="Four-stage scanning pipeline overlay" width="260" /> |
-| Radial **0–100 score dial**, verdict banner, KPI tiles (`Score`, `Nutrients`, `Alerts`), **ES/EN** toggle, and tabbed view | High-res nutrition facts capture feeding the live extraction pipeline | Real-time SSE stage tracker: `Leyendo → Auditando → Glosario → Radar` |
+| <img src="docs/screenshots/ui_home.png" alt="Pure Life Scanner Home View" width="250" /> | <img src="docs/screenshots/ui_overview.png" alt="Score overview showing 49 Malo coral radial dial" width="250" /> | <img src="docs/screenshots/ui_overview_detail.png" alt="Sticky score header and hard-cap explanation" width="250" /> |
+| Mode switch (`Análisis` / `Carrito`), Three.js 3D leaf hero, camera & upload CTAs | Color-coded coral dial matching `Malo`, KPI tiles (`49/100`, `12` nutrients, `1` alert), and **ES/EN** toggle | Scroll-pinned verdict bar with hard-cap evidence (`≥2` red-flag ingredients cap at `49`) |
+
+| Nutrition Bars (`per 100g`) | Ingredients Donut Chart | Safety Radar Timeline |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/ui_nutrition.png" alt="Normalized nutrition bars grouped by good, moderate, and base" width="250" /> | <img src="docs/screenshots/ui_ingredients.png" alt="Ingredient classification donut chart" width="250" /> | <img src="docs/screenshots/ui_radar.png" alt="Verified safety radar timeline and EU restriction alert" width="250" /> |
+| Grouped bars (`Destaca a tu favor`, `A moderar`, `Base energética`) with serving & container context | Interactive classification donut (`38%` caution, `25%` red-flag, `38%` neutral) + expandable ingredient audit | Verified timeline & regulatory card (`Regulation (EC) No 1333/2008` warning on E102/E129) |
+
+### Live Camera & SSE Pipeline
+
+| Live Analysis (Real Product) | Label Preview During Scan | 4-Stage SSE Pipeline |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/shot_home2.png" alt="Live product scan result Turkey Hill Iced Tea 81 Excelente" width="250" /> | <img src="docs/screenshots/shot_cart.png" alt="Nutrition label preview during active scan" width="250" /> | <img src="docs/screenshots/shot_result.png" alt="Four-stage scanning pipeline overlay" width="250" /> |
+| Real Android scan (`Turkey Hill Iced Tea` — **81 / 100 Excelente**) | High-resolution Nutrition Facts capture inside the scanning frame | Real-time SSE stages: `Leyendo → Auditando → Glosario → Radar` |
 
 ---
 

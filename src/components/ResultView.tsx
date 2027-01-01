@@ -79,7 +79,8 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
 
   const toneColors = {
     botanical: { bg: "rgba(66,245,138,0.16)", border: "#42f58a", text: "#42f58a", label: "Excelente" },
-    amber: { bg: "rgba(255,191,61,0.16)", border: "#ffbf3d", text: "#ffbf3d", label: "Bueno" },
+    amber: { bg: "rgba(255,191,61,0.16)", border: "#ffbf3d", text: "#ffbf3d", label: "Regular" },
+    coral: { bg: "rgba(255,139,77,0.16)", border: "#ff8b4d", text: "#ff8b4d", label: "Malo" },
     cyan: { bg: "rgba(61,214,255,0.16)", border: "#3dd6ff", text: "#3dd6ff", label: "Regular" },
     crimson: { bg: "rgba(255,94,107,0.16)", border: "#ff5e6b", text: "#ff5e6b", label: "Evitar" },
   } as const;
@@ -238,7 +239,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
                     position: "absolute",
                     inset: -16,
                     borderRadius: 9999,
-                    background: "radial-gradient(circle, rgba(94,255,148,0.24), transparent 68%)",
+                    background: `radial-gradient(circle, ${currentTone.bg}, transparent 68%)`,
                     zIndex: 0,
                   }}
                 />
@@ -250,7 +251,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.09em", textTransform: "uppercase", color: currentTone.text, marginBottom: 4 }}>
                   Puntaje global
                 </div>
-                <div style={{ fontSize: 17, fontWeight: 700, color: "#f8fffb", marginBottom: 8 }}>{currentTone.label}</div>
+                <div style={{ fontSize: 17, fontWeight: 700, color: "#f8fffb", marginBottom: 8 }}>{v.grade_label}</div>
                 <Button
                   variant="ghost"
                   size="sm"
