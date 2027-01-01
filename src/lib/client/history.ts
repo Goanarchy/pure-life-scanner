@@ -1,0 +1,174 @@
+import { openDB, type IDBPDatabase } from "idb";
+import type { ResultEnvelope } from "@/lib/contracts/stream";
+import type { UserHealthProfile } from "@/lib/contracts/schemas";
+
+export interface HistoryRecord {
+  id: string;
+  savedAt: number;
+  thumb: string | null;
+  result: ResultEnvelope["result"];
+  meta: ResultEnvelope["meta"];
+}
+
+// v2.0: Profile store
+export const PROFILE_STORE = "profile";
+export const PROFILE_KEY = "user_profile";
+
+const DB_NAME = "pure-life-scanner";
+const STORE = "scans";
+const DB_VERSION = 2; // v2: añade store 'profile'
+const MAX_RECORDS = 24;
+
+let dbPromise: Promise<IDBPDatabase> | null = null;
+
+function getDb(): Promise<IDBPDatabase> {
+  if (!dbPromise) {
+    dbPromise = openDB(DB_NAME, DB_VERSION, {
+      upgrade(db, oldVersion) {
+        if (!db.objectStoreNames.contains(STORE)) {
+          db.createObjectStore(STORE, { keyPath: "id" });
+        }
+        // v2.0: profile store (single record, key = "user_profile")
+        if (oldVersion < 2 && !db.objectStoreNames.contains(PROFILE_STORE)) {
+          db.createObjectStore(PROFILE_STORE, { keyPath: "id" });
+        }
+      },
+    });
+  }
+  return dbPromise;
+}
+
+export async function listHistory(): Promise<HistoryRecord[]> {
+  try {
+    const db = await getDb();
+    const all = (await db.getAll(STORE)) as HistoryRecord[];
+    return all.sort((a, b) => b.savedAt - a.savedAt);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveHistory(record: HistoryRecord): Promise<void> {
+  try {
+    const db = await getDb();
+    await db.put(STORE, record);
+    const all = (await db.getAll(STORE)) as HistoryRecord[];
+    if (all.length > MAX_RECORDS) {
+      const oldest = all.sort((a, b) => a.savedAt - b.savedAt).slice(0, all.length - MAX_RECORDS);
+      for (const r of oldest) await db.delete(STORE, r.id);
+    }
+  } catch {
+    // IndexedDB puede no estar disponible (modo privado); el análisis sigue funcionando.
+  }
+}
+
+export async function deleteHistory(id: string): Promise<void> {
+  try {
+    const db = await getDb();
+    await db.delete(STORE, id);
+  } catch {
+    // ignore
+  }
+}
+
+export async function clearHistory(): Promise<void> {
+  try {
+    const db = await getDb();
+    await db.clear(STORE);
+  } catch {
+    // ignore
+  }
+}
+
+export function newHistoryId(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  } catch {
+    // fallback
+  }
+  return `scan-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/* ---------------------------- Profile (v2.0) ---------------------------- */
+
+export async function getProfile(): Promise<UserHealthProfile | null> {
+  try {
+    const db = await getDb();
+    const record = (await db.get(PROFILE_STORE, PROFILE_KEY)) as UserHealthProfile | undefined;
+    return record ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveProfile(profile: UserHealthProfile): Promise<void> {
+  try {
+    const db = await getDb();
+    await db.put(PROFILE_STORE, { ...profile, id: PROFILE_KEY, updatedAt: new Date().toISOString() });
+  } catch {
+    // IndexedDB puede no estar disponible (modo privado)
+  }
+}
+
+export async function clearProfile(): Promise<void> {
+  try {
+    const db = await getDb();
+    await db.delete(PROFILE_STORE, PROFILE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/** Convierte el perfil completo en banderas anónimas para enviar al servidor (sin PII). */
+export function profileToRuleFlags(profile: UserHealthProfile | null): import("@/lib/contracts/schemas").ProfileRuleFlags {
+  if (!profile) {
+    return {
+      allergenFlags: [],
+      strictSodium: false,
+      strictAddedSugar: false,
+      strictRefinedCarbs: false,
+      strictCaffeine: false,
+      strictArtificialSweeteners: false,
+      strictSyntheticColors: false,
+      goalPostWorkout: false,
+      isChild: false,
+      isSenior: false,
+      isPregnant: false,
+    };
+  }
+
+  const allergenFlags = [...new Set(profile.allergens.map((a) => a.toLowerCase().trim()))];
+
+  // Mapear condiciones a flags estrictos
+  const strictSodium = profile.conditions.includes("hypertension");
+  const strictAddedSugar = profile.conditions.includes("diabetes") || profile.conditions.includes("insulin_resistance");
+  const strictRefinedCarbs = profile.conditions.includes("diabetes") || profile.conditions.includes("insulin_resistance");
+  
+  // Edad / embarazo
+  const isChild = profile.ageBracket === "child_0_3" || profile.ageBracket === "child_4_12";
+  const isTeen = profile.ageBracket === "teen_13_17";
+  const isSenior = profile.ageBracket === "senior_65_plus";
+  const isPregnant = profile.conditions.includes("pregnancy");
+
+  // Niños y embarazo: cafeína, edulcorantes, colorantes sintéticos
+  const strictCaffeine = isChild || isTeen || isPregnant;
+  const strictArtificialSweeteners = isChild || isTeen;
+  const strictSyntheticColors = isChild || isTeen;
+
+  // Metas
+  const goalPostWorkout = profile.goals.includes("performance");
+
+  return {
+    allergenFlags,
+    strictSodium,
+    strictAddedSugar,
+    strictRefinedCarbs,
+    strictCaffeine,
+    strictArtificialSweeteners,
+    strictSyntheticColors,
+    goalPostWorkout,
+    isChild,
+    isSenior,
+    isPregnant,
+  };
+}

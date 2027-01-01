@@ -1,0 +1,42 @@
+{
+  "name": "pure-life-scanner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pure Life Scanner — PWA de inteligencia total de etiquetas (extraccion visual + motor determinista + radar verificado).",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "adb:dev": "powershell -ExecutionPolicy Bypass -File scripts/adb-dev.ps1",
+    "adb:doctor": "powershell -ExecutionPolicy Bypass -File scripts/adb-doctor.ps1"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "clsx": "^2.1.1",
+    "html5-qrcode": "^2.3.8",
+    "idb": "^8.0.3",
+    "lucide-react": "^0.545.0",
+    "motion": "^15.1.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "tailwind-merge": "^3.3.1",
+    "three": "^0.188.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.188.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

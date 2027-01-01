@@ -1,0 +1,333 @@
+﻿/**
+ * Open Food Facts — robust read-only client.
+ * - v2 product lookup by barcode (with `fields`) against world + optional country endpoints.
+ * - text search fallback (cgi/search.pl) for cases where barcode is missing/unreadable.
+ * - in-memory cache with TTL.
+ * - retries on 429/503/network errors.
+ */
+
+export interface OffLookup {
+  ok: boolean;
+  found: boolean;
+  barcode: string | null;
+  brand: string | null;
+  name: string | null;
+  category: string | null;
+  netContent: string | null;
+  imageUrl: string | null;
+  source: "barcode" | "search" | null;
+}
+
+export interface OffProductRaw {
+  code?: string;
+  product_name?: string;
+  product_name_en?: string;
+  product_name_es?: string;
+  generic_name?: string;
+  brands?: string;
+  categories?: string;
+  categories_tags?: string[];
+  quantity?: string;
+  image_front_small_url?: string;
+  image_front_url?: string;
+  image_url?: string;
+  [key: string]: unknown;
+}
+
+export interface OffSearchResult {
+  products: OffProductRaw[];
+  count: number;
+  page: number;
+  page_size: number;
+  page_count: number;
+}
+
+export interface OffClientConfig {
+  baseUrl: string;
+  stagingAuth?: string;
+  userAgent: string;
+  cacheTtlMs: number;
+  timeoutMs: number;
+}
+
+const EMPTY_LOOKUP: OffLookup = {
+  ok: true,
+  found: false,
+  barcode: null,
+  brand: null,
+  name: null,
+  category: null,
+  netContent: null,
+  imageUrl: null,
+  source: null,
+};
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+function cleanString(v: unknown, max = 140): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.replace(/\s+/g, " ").trim();
+  if (!s) return null;
+  const first = s.split(/[;,|]/)[0]?.trim() ?? "";
+  if (!first) return null;
+  return first.length > max ? first.slice(0, max).trim() : first;
+}
+
+function normalizeBarcode(v: string | null | undefined): string | null {
+  const code = (v ?? "").replace(/\D/g, "");
+  if (code.length < 8 || code.length > 14) return null;
+  return code;
+}
+
+function barcodeVariants(code: string): string[] {
+  const out = new Set<string>();
+  out.add(code);
+  // OFF sometimes stores UPC-A as 13 digits with leading 0 and vice versa
+  if (code.length === 12) out.add("0" + code);
+  if (code.length === 13 && code.startsWith("0")) out.add(code.slice(1));
+  if (code.length === 8) out.add(code.padStart(13, "0")); // EAN-8
+  return [...out];
+}
+
+function normText(v: string | null | undefined): string {
+  return (v ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function tokenSet(v: string): Set<string> {
+  return new Set(normText(v).split(" ").filter((t) => t.length >= 2));
+}
+
+function scoreNameMatch(queryName: string | null, candidateName: string | null): number {
+  const q = normText(queryName);
+  const c = normText(candidateName);
+  if (!q || !c) return 0;
+  if (q === c) return 8;
+  if (c.includes(q) || q.includes(c)) return 5;
+  const qt = tokenSet(q);
+  const ct = tokenSet(c);
+  let overlap = 0;
+  for (const t of qt) if (ct.has(t)) overlap++;
+  if (overlap === 0) return 0;
+  return overlap / Math.max(qt.size, 1) * 4;
+}
+
+export class OpenFoodFactsClient {
+  private config: OffClientConfig;
+  private productCache = new Map<string, CacheEntry<OffLookup>>();
+  private searchCache = new Map<string, CacheEntry<OffLookup>>();
+
+  constructor(config: OffClientConfig) {
+    this.config = config;
+  }
+
+  private getHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      "User-Agent": this.config.userAgent,
+    };
+    if (this.config.stagingAuth) headers.Authorization = this.config.stagingAuth;
+    return headers;
+  }
+
+  private async fetchWithRetry<T>(url: string, options: RequestInit, attempt = 1): Promise<T> {
+    const maxAttempts = 3;
+    const baseDelayMs = 700;
+    try {
+      const res = await fetch(url, options);
+      if ((res.status === 429 || res.status === 503) && attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, baseDelayMs * 2 ** (attempt - 1)));
+        return this.fetchWithRetry<T>(url, options, attempt + 1);
+      }
+      if (!res.ok) throw new Error(`OFF HTTP ${res.status}`);
+      return (await res.json()) as T;
+    } catch (err) {
+      if (attempt < maxAttempts && (err instanceof TypeError || err instanceof DOMException || (err instanceof Error && /OFF HTTP 429|503/.test(err.message)))) {
+        await new Promise((r) => setTimeout(r, baseDelayMs * 2 ** (attempt - 1)));
+        return this.fetchWithRetry<T>(url, options, attempt + 1);
+      }
+      throw err;
+    }
+  }
+
+  private productName(p: OffProductRaw): string | null {
+    return cleanString(p.product_name) ?? cleanString(p.product_name_es) ?? cleanString(p.product_name_en) ?? cleanString(p.generic_name);
+  }
+
+  private mapProduct(p: OffProductRaw, source: "barcode" | "search"): OffLookup {
+    const name = this.productName(p);
+    const brand = cleanString(p.brands);
+    const category = cleanString(p.categories) ?? cleanString(Array.isArray(p.categories_tags) ? p.categories_tags[0]?.replace(/^..:/, "").replace(/-/g, " ") : null);
+    const netContent = cleanString(p.quantity, 60);
+    const imageUrl = cleanString(p.image_front_small_url, 500) ?? cleanString(p.image_front_url, 500) ?? cleanString(p.image_url, 500);
+    const barcode = normalizeBarcode(typeof p.code === "string" ? p.code : null);
+    return {
+      ok: true,
+      found: Boolean(name || brand || barcode),
+      barcode,
+      brand,
+      name,
+      category,
+      netContent,
+      imageUrl,
+      source,
+    };
+  }
+
+  async getProduct(barcode: string | null | undefined): Promise<OffLookup> {
+    const code = normalizeBarcode(barcode);
+    if (!code) return EMPTY_LOOKUP;
+
+    const cacheKey = `product:${code}`;
+    const cached = this.productCache.get(cacheKey);
+    const now = Date.now();
+    if (cached && cached.expiresAt > now) return cached.value;
+
+    const fields = "code,product_name,product_name_es,product_name_en,generic_name,brands,categories,categories_tags,quantity,image_front_small_url,image_front_url,image_url";
+    let last: OffLookup = { ...EMPTY_LOOKUP, barcode: code };
+    for (const candidate of barcodeVariants(code)) {
+      const url = `${this.config.baseUrl}/api/v2/product/${encodeURIComponent(candidate)}.json?fields=${encodeURIComponent(fields)}`;
+      try {
+        const data = await this.fetchWithRetry<{ status?: number; product?: OffProductRaw }>(url, {
+          headers: this.getHeaders(),
+          signal: AbortSignal.timeout(this.config.timeoutMs),
+        });
+        if (data && data.status === 1 && data.product) {
+          const mapped = this.mapProduct(data.product, "barcode");
+          const result = { ...mapped, barcode: mapped.barcode ?? candidate };
+          this.productCache.set(cacheKey, { value: result, expiresAt: now + this.config.cacheTtlMs });
+          return result;
+        }
+        last = { ...EMPTY_LOOKUP, ok: true, found: false, barcode: candidate };
+      } catch {
+        last = { ...EMPTY_LOOKUP, ok: false, found: false, barcode: candidate };
+      }
+    }
+
+    this.productCache.set(cacheKey, { value: last, expiresAt: now + this.config.cacheTtlMs });
+    return last;
+  }
+
+  /**
+   * Best-effort text search fallback (global). Used only when barcode is missing
+   * or not found. Picks the best name/brand match; never invents data.
+   */
+  async searchByNameBrand(input: { name?: string | null; brand?: string | null; barcodeHint?: string | null }): Promise<OffLookup> {
+    const name = cleanString(input.name, 80);
+    const brand = cleanString(input.brand, 60);
+    const q = [brand, name].filter(Boolean).join(" ").trim();
+    if (q.length < 3) return EMPTY_LOOKUP;
+
+    const cacheKey = `search:${normText(q)}`;
+    const cached = this.searchCache.get(cacheKey);
+    const now = Date.now();
+    if (cached && cached.expiresAt > now) return cached.value;
+
+    const params = new URLSearchParams({
+      search_terms: q,
+      search_simple: "1",
+      action: "process",
+      json: "1",
+      page_size: "8",
+      fields: "code,product_name,product_name_es,product_name_en,generic_name,brands,categories,categories_tags,quantity,image_front_small_url,image_front_url,image_url",
+    });
+    const url = `${this.config.baseUrl}/cgi/search.pl?${params.toString()}`;
+
+    try {
+      const data = await this.fetchWithRetry<{ products?: OffProductRaw }>(url, {
+        headers: this.getHeaders(),
+        signal: AbortSignal.timeout(this.config.timeoutMs),
+      });
+      const products = Array.isArray(data.products) ? data.products : [];
+      let best: { score: number; p: OffProductRaw } | null = null;
+      for (const p of products) {
+        const candidateName = this.productName(p);
+        const candidateBrand = cleanString(p.brands);
+        const qBrand = normText(brand);
+        const cBrand = normText(candidateBrand);
+        let score = scoreNameMatch(name, candidateName);
+        let brandMatched = false;
+        if (qBrand && cBrand) {
+          if (qBrand === cBrand || cBrand.includes(qBrand) || qBrand.includes(cBrand)) { score += 4; brandMatched = true; }
+          else score -= 2;
+        }
+        if (!candidateName) score -= 1;
+        if (name && scoreNameMatch(name, candidateName) < 2.5) score -= 1.5;
+        // Avoid confusing products: require strong name match, or name+brand match.
+        const strongName = scoreNameMatch(name, candidateName) >= 4;
+        const acceptable = (brandMatched && score >= 4.5) || strongName || (qBrand && brandMatched && scoreNameMatch(name, candidateName) >= 2.5);
+        if (!acceptable) continue;
+        if (!best || score > best.score) best = { score, p };
+      }
+
+      let result: OffLookup = EMPTY_LOOKUP;
+      if (best && best.score >= 4.5) {
+        result = this.mapProduct(best.p, "search");
+      }
+      this.searchCache.set(cacheKey, { value: result, expiresAt: now + this.config.cacheTtlMs });
+      return result;
+    } catch {
+      return { ...EMPTY_LOOKUP, ok: false, found: false };
+    }
+  }
+
+  clearCache(): void {
+    this.productCache.clear();
+    this.searchCache.clear();
+  }
+}
+
+let clientInstance: OpenFoodFactsClient | null = null;
+
+export function getOffClient(config?: OffClientConfig): OpenFoodFactsClient {
+  if (!clientInstance) {
+    if (!config) throw new Error("OpenFoodFactsClient requiere config en la primera llamada");
+    clientInstance = new OpenFoodFactsClient(config);
+  }
+  (clientInstance as unknown as { config: OffClientConfig }).config = config ?? (clientInstance as unknown as { config: OffClientConfig }).config;
+  return clientInstance;
+}
+
+export function resetOffClientForTest(): void {
+  clientInstance = null;
+}
+
+export async function fetchOffProduct(
+  barcode: string | null | undefined,
+  timeoutMs: number,
+  userAgent: string,
+  extraConfig?: Partial<OffClientConfig>,
+): Promise<OffLookup> {
+  const client = getOffClient({
+    baseUrl: extraConfig?.baseUrl ?? "https://world.openfoodfacts.org",
+    stagingAuth: extraConfig?.stagingAuth,
+    userAgent,
+    cacheTtlMs: extraConfig?.cacheTtlMs ?? 3600000,
+    timeoutMs: extraConfig?.timeoutMs ?? timeoutMs,
+  });
+  return client.getProduct(barcode);
+}
+
+export async function searchOffProductByNameBrand(
+  input: { name?: string | null; brand?: string | null; barcodeHint?: string | null },
+  timeoutMs: number,
+  userAgent: string,
+  extraConfig?: Partial<OffClientConfig>,
+): Promise<OffLookup> {
+  const client = getOffClient({
+    baseUrl: extraConfig?.baseUrl ?? "https://world.openfoodfacts.org",
+    stagingAuth: extraConfig?.stagingAuth,
+    userAgent,
+    cacheTtlMs: extraConfig?.cacheTtlMs ?? 3600000,
+    timeoutMs: extraConfig?.timeoutMs ?? timeoutMs,
+  });
+  return client.searchByNameBrand(input);
+}

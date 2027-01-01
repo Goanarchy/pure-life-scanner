@@ -1,0 +1,771 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://purelifescanner.local/contracts/scan-root.schema.json",
+  "title": "ScanResult",
+  "description": "Contrato raiz ensamblado por el servidor (nunca por el LLM). Los campos de extraccion provienen de VisualExtraction; nutrition_analysis, ingredients_audit y deterministic_verdict los calcula el motor determinista; global_intelligence proviene de busqueda con grounding y verificacion de citas. Extensiones documentadas sobre el contrato base: deterministic_verdict.is_provisional, deterministic_verdict.data_completeness y score_0_to_100 nullable cuando faltan datos criticos.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scan_quality",
+    "product_identity",
+    "label_radiography",
+    "nutrition_analysis",
+    "ingredients_audit",
+    "global_intelligence",
+    "deterministic_verdict"
+  ],
+  "$defs": {
+    "Confidence": {
+      "type": "string",
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "NullableString": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "NutrientPanel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "energy_kcal",
+        "energy_kj",
+        "total_fat_g",
+        "saturated_fat_g",
+        "trans_fat_g",
+        "cholesterol_mg",
+        "sodium_mg",
+        "salt_g",
+        "total_carbohydrate_g",
+        "dietary_fiber_g",
+        "total_sugars_g",
+        "added_sugars_g",
+        "protein_g",
+        "vitamin_d_mcg",
+        "calcium_mg",
+        "iron_mg",
+        "potassium_mg"
+      ],
+      "properties": {
+        "energy_kcal": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "energy_kj": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "total_fat_g": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "saturated_fat_g": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "trans_fat_g": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cholesterol_mg": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "sodium_mg": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "salt_g": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "total_carbohydrate_g": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "dietary_fiber_g": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "total_sugars_g": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "added_sugars_g": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "protein_g": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "vitamin_d_mcg": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "calcium_mg": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "iron_mg": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "potassium_mg": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "IntelItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "summary",
+        "sentiment",
+        "date",
+        "source_name",
+        "source_url",
+        "deep_dive_detail"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "sentiment": {
+          "type": "string",
+          "enum": [
+            "positive",
+            "neutral",
+            "negative",
+            "mixed"
+          ]
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$",
+          "description": "ISO YYYY-MM-DD, o YYYY-MM solo si la fuente no publica dia."
+        },
+        "source_name": {
+          "type": "string"
+        },
+        "source_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "deep_dive_detail": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "properties": {
+    "scan_quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "confidence",
+        "needs_additional_photo",
+        "additional_photo_reason",
+        "requested_angle"
+      ],
+      "properties": {
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "needs_additional_photo": {
+          "type": "boolean"
+        },
+        "additional_photo_reason": {
+          "$ref": "#/$defs/NullableString"
+        },
+        "requested_angle": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "front_of_pack",
+            "nutrition_facts",
+            "ingredients_list",
+            "barcode",
+            "back_of_pack",
+            "side_panel",
+            "other",
+            null
+          ]
+        }
+      }
+    },
+    "product_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "brand",
+        "name",
+        "variant",
+        "category",
+        "barcode",
+        "net_content",
+        "verified_via"
+      ],
+      "properties": {
+        "brand": {
+          "$ref": "#/$defs/NullableString"
+        },
+        "name": {
+          "$ref": "#/$defs/NullableString"
+        },
+        "variant": {
+          "$ref": "#/$defs/NullableString"
+        },
+        "category": {
+          "$ref": "#/$defs/NullableString"
+        },
+        "barcode": {
+          "$ref": "#/$defs/NullableString"
+        },
+        "net_content": {
+          "$ref": "#/$defs/NullableString"
+        },
+        "verified_via": {
+          "type": "string",
+          "enum": [
+            "label",
+            "barcode_off",
+            "barcode_usda",
+            "barcode_off+label",
+            "barcode_usda+label",
+            "barcode_off+usda+label",
+            "none"
+          ]
+        }
+      }
+    },
+    "label_radiography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dates_and_lots",
+        "regulatory_and_deposit_codes",
+        "symbols_and_certifications",
+        "warnings_and_storage",
+        "manufacturer_info"
+      ],
+      "properties": {
+        "dates_and_lots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "raw_text",
+              "parsed_value",
+              "confidence"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "best_by",
+                  "use_by",
+                  "expiration",
+                  "manufacture",
+                  "packaging",
+                  "lot_code",
+                  "plant_code",
+                  "time_code",
+                  "other"
+                ]
+              },
+              "raw_text": {
+                "type": "string"
+              },
+              "parsed_value": {
+                "$ref": "#/$defs/NullableString"
+              },
+              "confidence": {
+                "$ref": "#/$defs/Confidence"
+              }
+            }
+          }
+        },
+        "regulatory_and_deposit_codes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code_type",
+              "raw_text",
+              "jurisdiction",
+              "confidence"
+            ],
+            "properties": {
+              "code_type": {
+                "type": "string",
+                "enum": [
+                  "deposit",
+                  "inspection_mark",
+                  "establishment_code",
+                  "internal_code",
+                  "qr_or_smartlabel",
+                  "recycling_code",
+                  "other"
+                ]
+              },
+              "raw_text": {
+                "type": "string"
+              },
+              "jurisdiction": {
+                "$ref": "#/$defs/NullableString"
+              },
+              "confidence": {
+                "$ref": "#/$defs/Confidence"
+              }
+            }
+          }
+        },
+        "symbols_and_certifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name_raw",
+              "raw_text",
+              "confidence",
+              "basis"
+            ],
+            "properties": {
+              "name_raw": {
+                "type": "string"
+              },
+              "raw_text": {
+                "$ref": "#/$defs/NullableString"
+              },
+              "confidence": {
+                "$ref": "#/$defs/Confidence"
+              },
+              "basis": {
+                "type": "string",
+                "enum": [
+                  "readable_text",
+                  "recognized_symbol",
+                  "ambiguous"
+                ]
+              }
+            }
+          }
+        },
+        "warnings_and_storage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "raw_text",
+              "confidence"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "allergen_contains",
+                  "allergen_may_contain",
+                  "storage",
+                  "safety_warning",
+                  "caffeine",
+                  "sweetener_warning",
+                  "usage",
+                  "other"
+                ]
+              },
+              "raw_text": {
+                "type": "string"
+              },
+              "confidence": {
+                "$ref": "#/$defs/Confidence"
+              }
+            }
+          }
+        },
+        "manufacturer_info": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "raw_text",
+            "name",
+            "address",
+            "country",
+            "phone",
+            "website",
+            "confidence"
+          ],
+          "properties": {
+            "raw_text": {
+              "$ref": "#/$defs/NullableString"
+            },
+            "name": {
+              "$ref": "#/$defs/NullableString"
+            },
+            "address": {
+              "$ref": "#/$defs/NullableString"
+            },
+            "country": {
+              "$ref": "#/$defs/NullableString"
+            },
+            "phone": {
+              "$ref": "#/$defs/NullableString"
+            },
+            "website": {
+              "$ref": "#/$defs/NullableString"
+            },
+            "confidence": {
+              "$ref": "#/$defs/Confidence"
+            }
+          }
+        }
+      }
+    },
+    "nutrition_analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serving_size",
+        "servings_per_container",
+        "basis_unit",
+        "per_serving",
+        "per_container",
+        "per_100_units",
+        "red_flags"
+      ],
+      "properties": {
+        "serving_size": {
+          "$ref": "#/$defs/NullableString"
+        },
+        "servings_per_container": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "basis_unit": {
+          "type": "string",
+          "enum": [
+            "g",
+            "ml",
+            "unknown"
+          ]
+        },
+        "per_serving": {
+          "$ref": "#/$defs/NutrientPanel"
+        },
+        "per_container": {
+          "$ref": "#/$defs/NutrientPanel"
+        },
+        "per_100_units": {
+          "$ref": "#/$defs/NutrientPanel"
+        },
+        "red_flags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rule_id",
+              "label",
+              "severity",
+              "detail"
+            ],
+            "properties": {
+              "rule_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "amber",
+                  "red"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ingredients_audit": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "raw_name",
+          "normalized_name",
+          "rating",
+          "nutritional_value_note",
+          "health_impact_note",
+          "regulatory_flags",
+          "deep_dive_detail",
+          "lexicon_id",
+          "evidence"
+        ],
+        "properties": {
+          "raw_name": {
+            "type": "string"
+          },
+          "normalized_name": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "string",
+            "enum": [
+              "beneficial",
+              "neutral",
+              "caution",
+              "harmful"
+            ]
+          },
+          "nutritional_value_note": {
+            "type": "string"
+          },
+          "health_impact_note": {
+            "type": "string"
+          },
+          "regulatory_flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deep_dive_detail": {
+            "type": "string"
+          },
+          "lexicon_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Extension: id de la entrada en lexicon@v1; null si no clasificado."
+          },
+          "evidence": {
+            "type": "array",
+            "description": "Extension: fuentes verificables de la nota (puede estar vacio para no clasificados).",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "url"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          }
+        },
+        "description": "Extension documentada sobre el contrato base: lexicon_id y evidence."
+      }
+    },
+    "global_intelligence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "active_recalls",
+        "banned_or_restricted_countries",
+        "lab_tests_and_studies",
+        "recent_news",
+        "last_checked_at"
+      ],
+      "properties": {
+        "active_recalls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IntelItem"
+          }
+        },
+        "banned_or_restricted_countries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IntelItem"
+          }
+        },
+        "lab_tests_and_studies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IntelItem"
+          }
+        },
+        "recent_news": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IntelItem"
+          }
+        },
+        "last_checked_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "deterministic_verdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "score_0_to_100",
+        "grade_label",
+        "headline",
+        "pros",
+        "cons",
+        "better_alternatives_tip",
+        "score_breakdown",
+        "is_provisional",
+        "data_completeness"
+      ],
+      "properties": {
+        "score_0_to_100": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "grade_label": {
+          "type": "string",
+          "enum": [
+            "Excelente",
+            "Bueno",
+            "Regular",
+            "Malo",
+            "Evitar",
+            "Retiro activo",
+            "Datos insuficientes"
+          ]
+        },
+        "headline": {
+          "type": "string"
+        },
+        "pros": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "better_alternatives_tip": {
+          "type": "string"
+        },
+        "score_breakdown": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rule_id",
+              "label",
+              "dimension",
+              "points",
+              "evidence"
+            ],
+            "properties": {
+              "rule_id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "dimension": {
+                "type": "string",
+                "enum": [
+                  "nutrition",
+                  "ingredient",
+                  "radar",
+                  "bonus",
+                  "cap",
+                  "override"
+                ]
+              },
+              "points": {
+                "type": "integer"
+              },
+              "evidence": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "is_provisional": {
+          "type": "boolean"
+        },
+        "data_completeness": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    }
+  }
+}

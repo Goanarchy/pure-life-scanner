@@ -1,0 +1,626 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://purelifescanner.local/contracts/extractor.schema.json",
+  "title": "VisualExtraction",
+  "description": "Salida estricta del extractor visual (una imagen por llamada). Solo hechos visibles. El servidor valida con Zod y fusiona; nunca confia en aritmetica del modelo. Compatible con Structured Outputs estrictos: todos los objetos tienen additionalProperties=false y todas las propiedades son required.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scan_quality",
+    "product_identity",
+    "label_radiography",
+    "nutrition_label",
+    "ingredients_raw",
+    "ingredients_list_complete"
+  ],
+  "properties": {
+    "scan_quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "confidence",
+        "needs_additional_photo",
+        "additional_photo_reason",
+        "requested_angle"
+      ],
+      "properties": {
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "needs_additional_photo": {
+          "type": "boolean"
+        },
+        "additional_photo_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requested_angle": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "front_of_pack",
+            "nutrition_facts",
+            "ingredients_list",
+            "barcode",
+            "back_of_pack",
+            "side_panel",
+            "other",
+            null
+          ]
+        }
+      }
+    },
+    "product_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "brand",
+        "name",
+        "variant",
+        "category",
+        "barcode",
+        "net_content",
+        "verified_via"
+      ],
+      "properties": {
+        "brand": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variant": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "category": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "barcode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "net_content": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "verified_via": {
+          "type": "string",
+          "enum": [
+            "label"
+          ]
+        }
+      }
+    },
+    "label_radiography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dates_and_lots",
+        "regulatory_and_deposit_codes",
+        "symbols_and_certifications",
+        "warnings_and_storage",
+        "manufacturer_info"
+      ],
+      "properties": {
+        "dates_and_lots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "raw_text",
+              "parsed_value",
+              "confidence"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "best_by",
+                  "use_by",
+                  "expiration",
+                  "manufacture",
+                  "packaging",
+                  "lot_code",
+                  "plant_code",
+                  "time_code",
+                  "other"
+                ]
+              },
+              "raw_text": {
+                "type": "string"
+              },
+              "parsed_value": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "confidence": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              }
+            }
+          }
+        },
+        "regulatory_and_deposit_codes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code_type",
+              "raw_text",
+              "jurisdiction",
+              "confidence"
+            ],
+            "properties": {
+              "code_type": {
+                "type": "string",
+                "enum": [
+                  "deposit",
+                  "inspection_mark",
+                  "establishment_code",
+                  "internal_code",
+                  "qr_or_smartlabel",
+                  "recycling_code",
+                  "other"
+                ]
+              },
+              "raw_text": {
+                "type": "string"
+              },
+              "jurisdiction": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "confidence": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              }
+            }
+          }
+        },
+        "symbols_and_certifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name_raw",
+              "raw_text",
+              "confidence",
+              "basis"
+            ],
+            "properties": {
+              "name_raw": {
+                "type": "string"
+              },
+              "raw_text": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "confidence": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "basis": {
+                "type": "string",
+                "enum": [
+                  "readable_text",
+                  "recognized_symbol",
+                  "ambiguous"
+                ]
+              }
+            }
+          }
+        },
+        "warnings_and_storage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "raw_text",
+              "confidence"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "allergen_contains",
+                  "allergen_may_contain",
+                  "storage",
+                  "safety_warning",
+                  "caffeine",
+                  "sweetener_warning",
+                  "usage",
+                  "other"
+                ]
+              },
+              "raw_text": {
+                "type": "string"
+              },
+              "confidence": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              }
+            }
+          }
+        },
+        "manufacturer_info": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "raw_text",
+            "name",
+            "address",
+            "country",
+            "phone",
+            "website",
+            "confidence"
+          ],
+          "properties": {
+            "raw_text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "address": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "country": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "phone": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "website": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "high",
+                "medium",
+                "low"
+              ]
+            }
+          }
+        },
+        "traceability": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lot_code",
+            "plant_code",
+            "pack_date",
+            "best_by_date",
+            "gtin_gs1"
+          ],
+          "properties": {
+            "lot_code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Código de lote (TLC - Traceability Lot Code) tal como aparece en la etiqueta"
+            },
+            "plant_code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Código de planta/establecimiento (ej. EST. 1234, USDA EST, FDA plant code)"
+            },
+            "pack_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Fecha de envasado/producción (ISO 8601 o crudo)"
+            },
+            "best_by_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Fecha de consumo preferente (ISO 8601 o crudo)"
+            },
+            "gtin_gs1": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "GTIN/GS1 completo si aparece en código de barras o etiqueta (14 dígitos)"
+            }
+          }
+        }
+      }
+    },
+    "nutrition_label": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serving_size_raw",
+        "servings_per_container_raw",
+        "basis_unit",
+        "panel_basis",
+        "panel_values",
+        "other_nutrients",
+        "panel_complete",
+        "confidence"
+      ],
+      "properties": {
+        "serving_size_raw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "servings_per_container_raw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "basis_unit": {
+          "type": "string",
+          "enum": [
+            "g",
+            "ml",
+            "unknown"
+          ]
+        },
+        "panel_basis": {
+          "type": "string",
+          "enum": [
+            "per_serving",
+            "per_100",
+            "unknown"
+          ]
+        },
+        "panel_values": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "energy_kcal",
+            "energy_kj",
+            "total_fat_g",
+            "saturated_fat_g",
+            "trans_fat_g",
+            "cholesterol_mg",
+            "sodium_mg",
+            "salt_g",
+            "total_carbohydrate_g",
+            "dietary_fiber_g",
+            "total_sugars_g",
+            "added_sugars_g",
+            "protein_g",
+            "vitamin_d_mcg",
+            "calcium_mg",
+            "iron_mg",
+            "potassium_mg"
+          ],
+          "properties": {
+            "energy_kcal": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "energy_kj": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "total_fat_g": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "saturated_fat_g": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "trans_fat_g": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "cholesterol_mg": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "sodium_mg": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "salt_g": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "total_carbohydrate_g": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "dietary_fiber_g": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "total_sugars_g": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "added_sugars_g": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "protein_g": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "vitamin_d_mcg": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "calcium_mg": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "iron_mg": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "potassium_mg": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        },
+        "other_nutrients": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name_raw",
+              "amount_raw",
+              "percent_dv_raw"
+            ],
+            "properties": {
+              "name_raw": {
+                "type": "string"
+              },
+              "amount_raw": {
+                "type": "string"
+              },
+              "percent_dv_raw": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "panel_complete": {
+          "type": "boolean"
+        },
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        }
+      }
+    },
+    "ingredients_raw": {
+      "type": "array",
+      "description": "Ingredientes en el orden impreso, sin normalizar ni traducir. Un elemento por ingrediente de primer nivel.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ingredients_list_complete": {
+      "type": "boolean"
+    }
+  }
+}
