@@ -35,7 +35,7 @@ jobs:
           # Demo keys for build (not used at runtime)
           GEMINI_API_KEY: dummy
           OPENFDA_API_KEY: dummy
-          OFF_USER_AGENT: PureLifeScanner/1.0 (CI; contact: ci@example.com)
+          OFF_USER_AGENT: "PureLifeScanner/1.0 (CI; contact: ci@example.com)"
 
   # Optional: Deploy preview to Vercel/Netlify on PR
   # deploy-preview:
