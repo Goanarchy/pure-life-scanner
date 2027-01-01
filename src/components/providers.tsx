@@ -53,8 +53,21 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       // ignore
     }
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "ivory" ? "#F7F6F2" : "#0E1113");
+    if (meta) meta.setAttribute("content", theme === "ivory" ? "#F7F6F2" : "#0a1f1a");
   }, [theme]);
+
+  // Registra el Service Worker para shell offline e instalación PWA standalone.
+  useEffect(() => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    const register = () => {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+    };
+    if (document.readyState === "complete") register();
+    else {
+      window.addEventListener("load", register, { once: true });
+      return () => window.removeEventListener("load", register);
+    }
+  }, []);
 
   const setLang = useCallback((next: Locale) => setLangState(next), []);
   const toggleLang = useCallback(() => setLangState((prev) => (prev === "es" ? "en" : "es")), []);

@@ -9,16 +9,17 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
+    display_override: ["standalone", "minimal-ui"],
     orientation: "portrait",
-    background_color: "#10231F",
-    theme_color: "#10231F",
+    background_color: "#0a1f1a",
+    theme_color: "#0a1f1a",
     lang: "es",
     dir: "ltr",
     categories: ["food", "health", "utilities"],
     icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icons/icon-192.png?v=2", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-512.png?v=2", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-maskable-512.png?v=2", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
       {
@@ -26,7 +27,7 @@ export default function manifest(): MetadataRoute.Manifest {
         short_name: "Escanear",
         description: "Abrir la cámara para escanear una etiqueta",
         url: "/?scan=1",
-        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+        icons: [{ src: "/icons/icon-192.png?v=2", sizes: "192x192", type: "image/png" }],
       },
     ],
   };

@@ -1,10 +1,10 @@
 /* Pure Life Scanner — Service Worker (shell offline + estáticos).
    Reglas: nunca cachea /api/ (SSE y datos frescos); navegación network-first con fallback al shell. */
 
-const VERSION = "pls-v1";
+const VERSION = "pls-v2";
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
-const SHELL_URLS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+const SHELL_URLS = ["/", "/manifest.webmanifest", "/icons/icon-192.png?v=2", "/icons/icon-512.png?v=2"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

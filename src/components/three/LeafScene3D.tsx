@@ -600,14 +600,38 @@ export default function LeafScene3D({
   height = 340,
 }: LeafScene3DProps) {
   const [mode, setMode] = useState<RenderMode>("pending");
+  const [visible, setVisible] = useState(true);
+  const hostRef = useRef<HTMLDivElement>(null);
 
   // La detección de capacidades solo ocurre en el cliente.
   useEffect(() => {
     setMode(detectRenderMode());
   }, []);
 
+  // Pausa WebGL cuando la pestaña está oculta o fuera del viewport (ahorro
+  // térmico y de batería en pantallas LTPO 120 Hz y GPUs ARM Mali/Adreno).
+  useEffect(() => {
+    const el = hostRef.current;
+    let inView = true;
+    const sync = () => setVisible(!document.hidden && inView);
+    document.addEventListener("visibilitychange", sync);
+    const io =
+      el && typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(([entry]) => {
+            inView = entry.isIntersecting;
+            sync();
+          })
+        : null;
+    if (el && io) io.observe(el);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      io?.disconnect();
+    };
+  }, []);
+
   return (
     <div
+      ref={hostRef}
       className={className}
       style={{
         width: "100%",
@@ -615,18 +639,23 @@ export default function LeafScene3D({
         position: "relative",
         overflow: "hidden",
         background: "transparent",
+        contain: "layout paint style",
       }}
     >
       {mode === "fallback" && <LeafFallback height={height} />}
 
       {mode === "webgl" && (
         <Canvas
-          dpr={[1, 1.75]}
+          frameloop={visible ? "always" : "never"}
+          dpr={[1, 2]}
           camera={{ position: [0, 1.05, 4.8], fov: 36 }}
           gl={{
             antialias: true,
             alpha: true,
             powerPreference: "high-performance",
+            precision: "mediump",
+            stencil: false,
+            preserveDrawingBuffer: false,
           }}
           style={{ width: "100%", height: "100%" }}
         >
