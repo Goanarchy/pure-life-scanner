@@ -1,96 +1,251 @@
+<div align="center">
+
 # Pure Life Scanner
 
-**Scan any label. Understand what you eat. Decide in seconds.**
+**Scan any food label. Understand what you eat. Decide in seconds.**
 
-Pure Life Scanner is a free, privacy-first progressive web app (PWA) that reads food labels with your camera and turns them into a clear, deterministic health score plus the ingredients, nutrition and safety alerts that matter — designed to be used in the supermarket aisle, at home, or while comparing products.
+A free, privacy-first progressive web app (PWA) that extracts food labels with your camera and turns them into a **deterministic, auditable 0–100 health score**, normalized nutrition panel, ingredient audit, and verified safety radar — built for the supermarket aisle, home pantry, and product comparison.
 
-> Zero-cost, zero-tracking. Your profile and basket never leave your device.
+<p align="center">
+  <img src="https://img.shields.io/badge/Next.js-16-000000?style=for-the-badge&logo=next.js" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Tests-206%20Passing-22c55e?style=for-the-badge&logo=vitest&logoColor=white" alt="206 Vitest Tests" />
+  <img src="https://img.shields.io/badge/PWA-Offline%20Shell-0f766e?style=for-the-badge" alt="PWA" />
+  <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License" />
+</p>
 
----
+> **Zero tracking. Zero accounts.** Health profiles, basket items, and shopping trip history never leave your device.
 
-## What it does
-
-| Mode | Purpose |
-|---|---|
-| **Analysis** | Scan a product to understand it: score 0–100, ingredients audit, nutrition per 100 g, and a verified safety radar. Compare products without touching your basket. |
-| **Cart (Supermarket)** | Scan everything you're carrying. Every item is added to a local basket with an aggregated report (average score, high-sugar/sodium counts, harmful-ingredient flags) and a calendar of shopping trips. |
-
-### Core capabilities
-- **Deterministic score (0–100)** from a versioned rules engine — reproducible, never invented by an LLM.
-- **Ingredients audit** with beneficial / caution / harmful / neutral ratings and a 3D-free professional donut breakdown.
-- **Nutrition panel** normalised per 100 g / serving / container, grouped by "good / moderate / base".
-- **Safety radar** with recalls, restrictions, studies and news, each linking to its source.
-- **Supermarket cart** with replace / remove per item, sorted worst-first, and trip history.
-- **Interactive trip calendar** in the profile showing which days you shopped and how good the basket was.
-- **Personal & family profiles** (personal / family / both): allergens, conditions, goals and strict flags — stored on-device.
-- **Privacy by design:** scans go to the server only as images/barcode; profile and basket stay in local storage / IndexedDB.
+</div>
 
 ---
 
-## Screenshots
+## Live Mobile Preview
 
-| Home | Result |
-|---|---|
-| ![Home](docs/screenshots/home_final.png) | ![Result](docs/screenshots/prem3.png) |
+Real captures from Android Chrome showing the **radial score dial**, **KPI cards**, **tabbed breakdown**, and **4-stage SSE scanning pipeline**:
 
-| Cart | Trip calendar |
-|---|---|
-| ![Cart](docs/screenshots/basket1.png) | ![Calendar](docs/screenshots/cal1.png) |
-
-### Recent mobile captures
-
-| Live analysis result | Scanning overlay | Label preview during scan |
-|---|---|---|
-| ![Live result](docs/screenshots/shot_home2.png) | ![Scanning overlay](docs/screenshots/shot_result.png) | ![Label preview](docs/screenshots/shot_cart.png) |
+| Analysis Result (Score Dial & KPIs) | Label Preview During Scan | Live 4-Stage Pipeline |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/shot_home2.png" alt="Live analysis result with radial score dial" width="260" /> | <img src="docs/screenshots/shot_cart.png" alt="Nutrition label preview during active scan" width="260" /> | <img src="docs/screenshots/shot_result.png" alt="Four-stage scanning pipeline overlay" width="260" /> |
+| Radial **0–100 score dial**, verdict banner, KPI tiles (`Score`, `Nutrients`, `Alerts`), **ES/EN** toggle, and tabbed view | High-res nutrition facts capture feeding the live extraction pipeline | Real-time SSE stage tracker: `Leyendo → Auditando → Glosario → Radar` |
 
 ---
 
-## Tech stack
+## System Architecture
 
-- **Next.js 16** (App Router) + **React 19** + **TypeScript**
-- **Tailwind-free, inline-style design system** (mobile-safe for Chrome Android)
-- **Motion** for springs/transitions, **Lucide** icons, **Recharts** + **three.js / react-three-fiber** for data-viz & 3D
-- **Gemini** (free tier) for vision; **Open Food Facts / openFDA** for enrichment
-- **Vitest** test suite (206 tests) — scoring fixtures locked (granola = 100, soda = 49) + regression coverage for v2.0 profiles, allergen overrides, API validation, and openFDA matching
+LLMs **never** decide the health score. Vision models only transcribe structured label fields validated with strict **Zod** schemas; every score, cap, override, and ingredient rating is computed deterministically by versioned rules (`rules@2.0.0`, `lexicon@1.0.0`).
 
----
+```mermaid
+flowchart LR
+    subgraph Client["Client PWA (Browser / Android Chrome)"]
+        CAM["CameraView\n+ Live Barcode Loop"]
+        IMG["Image Prep\n≤1800px JPEG, no EXIF"]
+        IDB["IndexedDB\n(History + Health Profile)"]
+        UI["ResultView + Cart\n(Score Dial, Charts, ES/EN)"]
+    end
 
-## Project structure
+    subgraph API["Next.js 16 Route Handler (/api/scan)"]
+        RL["Rate Limit\n+ 16MB Guard\n+ Zod .strict()"]
+        PIPE["scanPipeline.ts\nSSE Stream + AbortSignal"]
+    end
 
+    subgraph External["External Data & AI (Server-Side)"]
+        VIS["Vision Extractor\n(Gemini / OpenAI)\nStructured JSON"]
+        OFF["Open Food Facts\n(Barcode + Search\nBounded Cache)"]
+        FDA["openFDA\n(Recall Enforcement\nWord-Boundary Match)"]
+        RAD["Web Radar\n(Grounding + 30m Breaker\n→ Bing News RSS)"]
+    end
+
+    subgraph Engine["Deterministic Engine (Zero LLM)"]
+        MRG["merge.ts\nMulti-Photo Fusion"]
+        LEX["lexicon.ts\nVersioned Ingredients"]
+        NUT["nutrition.ts\nPer 100 g/ml Normalization"]
+        SCR["scoringCore.ts\nrules@2.0.0 + Caps"]
+    end
+
+    CAM --> IMG --> RL --> PIPE
+    IDB -.->|"Anonymous rule flags only"| RL
+    PIPE --> VIS & OFF
+    VIS & OFF --> MRG
+    MRG --> LEX & NUT
+    MRG --> FDA & RAD
+    LEX & NUT & FDA & RAD --> SCR
+    SCR -->|"SSE result (ES + EN)"| UI
+    UI --> IDB
 ```
+
+---
+
+## Real-Time SSE Streaming Pipeline
+
+`POST /api/scan` streams structured Server-Sent Events (`text/event-stream`) with heartbeats and end-to-end `AbortSignal` cancellation so the user sees progress immediately and cancelled requests stop burning API quota.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant App as ScannerApp (PWA)
+    participant API as POST /api/scan
+    participant AI as Vision + Radar
+    participant DB as OFF + openFDA
+    participant Eng as Deterministic Engine
+
+    User->>App: Capture label photo(s) + optional barcode
+    App->>API: POST JSON (images, barcodeHint, profileFlags?)
+    API-->>App: stage: decode (active)
+    par Parallel Extraction & Lookup
+        API->>AI: extractLabel(image, clientSignal)
+        API->>DB: fetchOffProduct(barcodeHint)
+    end
+    API-->>App: stage: decode (done)
+    API-->>App: stage: audit (active)
+    API->>Eng: mergeExtractions(extractions, off)
+    API-->>App: stage: audit (done)
+    opt Missing core info
+        API-->>App: request_photo (nutrition / ingredients / identity)
+    end
+    API-->>App: stage: glossary (active)
+    API->>Eng: resolveIngredients() + curated restrictions
+    API-->>App: partial (source: curated)
+    API-->>App: stage: glossary (done)
+    API-->>App: stage: radar (active)
+    par Parallel Safety Verification
+        API->>DB: fetchOpenFdaRecalls(lots, plant, dates)
+        API->>AI: runWebRadar() [grounding → RSS fallback]
+    end
+    API-->>App: partial (source: openfda / web)
+    opt Active recall without visible lot code
+        API-->>App: request_photo (blocking: traceability)
+    end
+    API->>Eng: evaluateScore() + renderVerdict(es, en)
+    API-->>App: result (validated ScanResult ES + EN + meta)
+```
+
+---
+
+## Deterministic Scoring Engine (`rules@2.0.0`)
+
+Every product starts at **100 points** and is evaluated strictly from normalized `per 100 g/ml` values, resolved lexicon entries, verified radar signals, and optional on-device health profile rules:
+
+| Dimension | Rules / Caps | Notes |
+| :--- | :--- | :--- |
+| **Base Score** | `100` | Reproducible: same inputs + same version = identical score |
+| **Nutrition Penalty Cap** | max `-50` | Added/total sugars, sodium, saturated fat, trans fat (`-15`) |
+| **Ingredients Penalty Cap** | max `-30` | Harmful (`-6` each distinct), caution (`-2` each distinct) |
+| **Radar Penalty Cap** | max `-20` | Possible recalls (`-10`), regulatory bans/restrictions (`-8`), negative studies (`-3`) |
+| **Bonuses Cap** | max `+10` | Fiber, protein, beneficial ingredients (max 5), positive verified evidence (max 2), post-workout profile |
+| **Hard Cap — Trans Fat / PHO** | `≤ 45` | Triggered when `trans_fat_g > 0` |
+| **Hard Cap — Multiple Red Flags** | `≤ 49` | Triggered when ≥ 2 distinct harmful ingredients exist |
+| **Override — Confirmed Recall** | `≤ 15` | Grade forced to `Retiro activo` (verified barcode/lot/plant/date match) |
+| **Override — Declared Allergen** | `0` | Word-boundary & synonym matching (`gluten`, `peanuts`, `milk`, `soy`, `eggs`, `tree_nuts`, `shellfish`, `fish`, `sesame`) |
+| **Strict Profile Modifiers** | Deduplicated | Hypertension (sodium) and diabetes (added sugar) share `hazardKey` with base rules so the strictest tier wins without double-penalizing |
+
+### Grade Scale
+
+| Score | Label | Meaning |
+| :---: | :--- | :--- |
+| `85–100` | **Excelente** | Solid choice based on legible label data |
+| `70–84` | **Bueno** | Good balance with minor points to watch |
+| `50–69` | **Regular** | Acceptable, with clear factors to moderate |
+| `30–49` | **Malo** | Multiple nutrients or ingredients work against it |
+| `0–29` | **Evitar** | Better to skip and pick a simpler alternative |
+| Override | **Retiro activo** | Matches a verified official recall |
+| Incomplete | **Datos insuficientes** | Missing normalizable nutrition panel or ingredients (`score = null`) |
+
+---
+
+## Core Features
+
+- **Dual Modes:**
+  - **Analysis** — single-product deep dive (`Resumen`, `Nutrición`, `Ingredientes`, `Alertas`).
+  - **Cart (Supermarket)** — local basket sorted worst-first with aggregated score, sugar/sodium/harmful counters, item replacement, and interactive trip calendar.
+- **Bilingual (`ES` / `EN`)** — full UI dictionary and server-generated bilingual verdicts and ingredient evidence notes.
+- **Privacy by Design** — health profiles, allergies, basket, and history live exclusively in local **IndexedDB**; `/api/scan` receives only images/barcode and anonymous boolean/allergen rule flags.
+- **Resilient Free-Tier Operation** — Gemini structured JSON outputs with transient `429/502/503/504` retry, **30-minute grounding circuit-breaker** falling back to Bing News RSS, bounded in-memory caches for Open Food Facts (`500` entries) and openFDA (`200` entries), and full offline PWA shell.
+
+---
+
+## Project Structure
+
+```text
 src/
-  app/            # Next.js routes (page, layout, /api/scan, /api/health)
-  components/     # UI: CameraView, ResultView, HomeView, BottomNav, Supermarket,
-                  #   TripsCalendar, ProfilePanel, viz/, three/
-  lib/
-    contracts/    # Zod schemas (ScanResult, stream events)
-    engine/       # deterministic scoring, radar, lexicon
-    server/       # OFF/openFDA lookup, scan pipeline, merge rules
-    client/       # image prep, history (IndexedDB), prefs, nutrition view
-  lib/i18n/       # es/en dictionary
-docs/             # design-system, product specs, architecture, screenshots
+├── app/
+│   ├── api/
+│   │   ├── health/route.ts       # Provider, model & engine version diagnostics
+│   │   └── scan/route.ts         # Hardened SSE endpoint (rate limit, Zod, AbortController)
+│   ├── globals.css
+│   ├── layout.tsx
+│   ├── manifest.ts               # PWA manifest
+│   └── page.tsx
+├── components/
+│   ├── three/LeafScene3D.tsx     # Lazy-loaded Three.js / R3F hero scene
+│   ├── viz/
+│   │   ├── NutritionViz.tsx      # ScoreDial, NutrientBars, ScoreBreakdownChart, RadarSpark
+│   │   └── PieChart3D.tsx        # Ingredient classification donut chart
+│   ├── CameraView.tsx            # High-res camera + native live barcode loop
+│   ├── ResultView.tsx            # Tabbed bilingual results view + sticky score bar
+│   ├── ScannerApp.tsx            # Top-level app orchestrator & SSE runner
+│   ├── ScanOverlay.tsx           # 4-stage real-time scanning overlay
+│   ├── Supermarket.tsx           # Local cart & aggregated health report
+│   ├── TripsCalendar.tsx         # Interactive shopping trips calendar
+│   └── ProfilePanel.tsx          # On-device personal/family health profile
+└── lib/
+    ├── ai/                       # vision.ts, radar.ts (circuit-breaker), prompts.ts, urlKey.ts
+    ├── client/                   # barcode.ts, image.ts, history.ts (IndexedDB), healthSync.ts
+    ├── contracts/                # Zod schemas & SSE stream event types
+    ├── demo/fixtures.ts          # Locked demo fixtures (granola = 100, soda = 49)
+    ├── engine/                   # lexicon.ts, normalize.ts, nutrition.ts, scoringCore.ts, scoring.ts, buildResults.ts
+    ├── i18n/dictionary.ts        # Full ES/EN localization dictionary
+    └── server/                   # env.ts, merge.ts, openfoodfacts.ts, openfda.ts, newsSearch.ts, scanPipeline.ts
 ```
 
 ---
 
-## Getting started
+## Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Framework** | Next.js 16 (App Router), React 19, TypeScript 5.9 (`strict: true`) |
+| **Validation & Contracts** | Zod 3.25 (`.strict()` end-to-end contracts for AI, API, and SSE) |
+| **AI & External Data** | Google Gemini (`x-goog-api-key`) / OpenAI-compatible Vision, Open Food Facts API v2, openFDA Food Enforcement, Bing News RSS |
+| **Data Viz & Motion** | Recharts, Three.js / React Three Fiber, Motion, Lucide Icons |
+| **Local Storage** | IndexedDB (`idb`) + Service Worker offline shell |
+| **Testing** | Vitest 3.2 (**11 suites, 206 tests**) |
+
+---
+
+## Getting Started
 
 ```bash
+git clone https://github.com/Goanarchy/pure-life-scanner.git
+cd pure-life-scanner
 npm install
-cp .env.example .env.local   # add GEMINI_API_KEY (free tier works)
+cp .env.example .env.local   # Add GEMINI_API_KEY (free tier supported)
 npm run dev                  # http://localhost:3000
-npm test                     # 206 tests
-npm run build                # production build
 ```
 
+### Verification Commands
+
+```bash
+npm run typecheck            # TypeScript strict check
+npm test                     # 11 test files, 206 tests
+npm run build                # Production Next.js build
+```
+
+### Environment Variables
+
+| Variable | Required | Purpose |
+| :--- | :---: | :--- |
+| `GEMINI_API_KEY` | Live mode | Google Gemini Vision & Radar key (free tier works; demo mode needs no key) |
+| `OPENAI_API_KEY` | Optional | Alternative OpenAI-compatible Vision & Radar provider |
+| `AI_PROVIDER` | Optional | Force `gemini` or `openai` |
+| `OPENFDA_API_KEY` | Optional | Higher rate limit for openFDA recall enforcement queries |
+| `FORCE_DEMO` | Optional | Set `1` to enforce demo-only mode on `/api/health` and `/api/scan` |
+| `OFF_USER_AGENT` | Optional | Custom User-Agent header for Open Food Facts |
+
 ---
-
-## Privacy
-
-- Profile, basket and trip history are stored **only on your device**.
-- The server receives the photo (or barcode) to run vision + lookups; no name, no account, no tracking.
-- Delete everything any time from the profile.
 
 ## License
 
-MIT — see LICENSE.
+MIT — see [LICENSE](LICENSE).
