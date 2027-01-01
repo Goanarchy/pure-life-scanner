@@ -26,3 +26,5 @@ coverage/
 
 # local data (never commit user data)
 *.sqlite
+tsocconfig.tsbuildinfo
+tsconfig.tsbuildinfo
