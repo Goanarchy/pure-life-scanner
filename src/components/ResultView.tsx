@@ -83,6 +83,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
     coral: { bg: "rgba(255,139,77,0.16)", border: "#ff8b4d", text: "#ff8b4d", label: "Malo" },
     cyan: { bg: "rgba(61,214,255,0.16)", border: "#3dd6ff", text: "#3dd6ff", label: "Regular" },
     crimson: { bg: "rgba(255,94,107,0.16)", border: "#ff5e6b", text: "#ff5e6b", label: "Evitar" },
+    neutral: { bg: "rgba(159,216,194,0.12)", border: "rgba(159,216,194,0.45)", text: "#9fd8c2", label: "Datos insuficientes" },
   } as const;
 
   const currentTone = toneColors[tone as keyof typeof toneColors] || toneColors.botanical;
@@ -359,39 +360,43 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
             {tab === "radar" && <RadarTab result={result} meta={meta} onOpenSheet={onOpenSheet} onExplain={setExplainOpen} />}
           </motion.div>
 
-        </main>
-
-        {/* Need Photo Banner */}
-        {needPhoto && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            style={{
-              position: "fixed", bottom: 100, left: 16, right: 16, zIndex: 60,
-              padding: "16px 20px", borderRadius: 20,
-              background: "#184439", border: "1px solid #ffbf3d",
-              display: "flex", flexDirection: "column", gap: 12,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-              <AlertTriangle size={20} strokeWidth={2} style={{ color: "#ffbf3d", flexShrink: 0, marginTop: 2 }} />
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 14, fontWeight: 600, color: "#ffbf3d", marginBottom: 4 }}>Falta información</div>
-                <div style={{ fontSize: 13, lineHeight: 1.6, color: "#c4e4d8" }}>
-                  {needPhoto.reason || "Necesitamos una foto más clara para leer la etiqueta completa."}
+          {/* Need Photo Banner (in-flow: nunca tapa KPIs ni el veredicto) */}
+          {needPhoto && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              style={{
+                marginTop: 18,
+                padding: "16px 20px",
+                borderRadius: 20,
+                background: "#184439",
+                border: "1px solid #ffbf3d",
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+                <AlertTriangle size={20} strokeWidth={2} style={{ color: "#ffbf3d", flexShrink: 0, marginTop: 2 }} />
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: "#ffbf3d", marginBottom: 4 }}>Falta información</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.6, color: "#c4e4d8" }}>
+                    {needPhoto.reason || "Necesitamos una foto más clara para leer la etiqueta completa."}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div style={{ display: "flex", gap: 10 }}>
-              <Button variant="secondary" size="sm" fullWidth onClick={() => addInputRef.current?.click()}>
-                <ImagePlus size={16} strokeWidth={2} /> Subir foto
-              </Button>
-              <Button variant="primary" size="sm" fullWidth onClick={() => onTakePhoto(needPhoto.angle)} disabled={addingPhoto} leftIcon={<Camera size={16} strokeWidth={2} />}>
-                {addingPhoto ? "Procesando..." : "Tomar foto"}
-              </Button>
-            </div>
-          </motion.div>
-        )}
+              <div style={{ display: "flex", gap: 10 }}>
+                <Button variant="secondary" size="sm" fullWidth onClick={() => addInputRef.current?.click()}>
+                  <ImagePlus size={16} strokeWidth={2} /> Subir foto
+                </Button>
+                <Button variant="primary" size="sm" fullWidth onClick={() => onTakePhoto(needPhoto.angle)} disabled={addingPhoto} leftIcon={<Camera size={16} strokeWidth={2} />}>
+                  {addingPhoto ? "Procesando..." : "Tomar foto"}
+                </Button>
+              </div>
+            </motion.div>
+          )}
+
+        </main>
 
         {/* Explain Modals */}
         {explainOpen && (
