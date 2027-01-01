@@ -288,7 +288,7 @@ describe("buildScan â€” casos de polÃ­tica y datos faltantes", () => {
     expect(unknownEs.evidence).toEqual([]);
     expect(unknownEs.regulatory_flags).toEqual([]);
     expect(unknownEs.nutritional_value_note).toBe(
-      "No clasificado en lexicon v1.0.0; sin seÃ±al de riesgo verificada.",
+      "No clasificado en lexicon v1.0.0; sin señal de riesgo verificada.",
     );
     expect(unknownEs.deep_dive_detail).toContain("glosario versionado");
     expect(unknownEn.nutritional_value_note).toBe(

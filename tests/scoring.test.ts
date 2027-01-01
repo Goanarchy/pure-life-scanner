@@ -554,3 +554,81 @@ describe("renderVerdict localizado (ES/EN)", () => {
     expect(en.headline).toBe("A solid choice based on what the label shows.");
   });
 });
+
+describe("v2.0 perfil y contexto (regresión)", () => {
+  const emptyFlags = {
+    allergenFlags: [],
+    strictSodium: false,
+    strictAddedSugar: false,
+    strictRefinedCarbs: false,
+    strictCaffeine: false,
+    strictArtificialSweeteners: false,
+    strictSyntheticColors: false,
+    goalPostWorkout: false,
+    isChild: false,
+    isSenior: false,
+    isPregnant: false,
+  };
+
+  it("no marca profileApplied cuando no hay flags ni override activos", () => {
+    const ev = evaluateScore(scoreInput());
+    expect(ev.profileApplied).toBe(false);
+    const verdict = renderVerdict(ev, "es", FULL_COMPLETENESS);
+    expect(verdict.profile_applied).toBe(false);
+    expect(verdict.profile_flags).toBeNull();
+  });
+
+  it("no dispara falso positivo de alérgeno para gluten/cacahuetes cuando no están en los ingredientes", () => {
+    const ev = evaluateScore(
+      scoreInput({
+        ingredients: [{ key: "water", rating: "neutral", hazardKey: null, names: { es: "Agua", en: "Water" }, rawName: "Water" }],
+        profileFlags: { ...emptyFlags, allergenFlags: ["gluten", "peanuts", "cacahuetes"] },
+      }),
+    );
+    expect(ev.score).toBe(100);
+    expect(ev.applied.some((r) => r.ruleId.startsWith("OVERRIDE_ALLERGEN"))).toBe(false);
+  });
+
+  it("activa override a 0 cuando el alérgeno sí está presente en ingredientes", () => {
+    const ev = evaluateScore(
+      scoreInput({
+        ingredients: [{ key: "peanut", rating: "neutral", hazardKey: null, names: { es: "Maní", en: "Peanut" }, rawName: "Roasted peanuts" }],
+        profileFlags: { ...emptyFlags, allergenFlags: ["peanuts"] },
+      }),
+    );
+    expect(ev.score).toBe(0);
+    expect(ev.applied.some((r) => r.ruleId.startsWith("OVERRIDE_ALLERGEN"))).toBe(true);
+  });
+
+  it("contextOverride targetUser prevalece sobre profileFlags.isChild === false", () => {
+    const ev = evaluateScore(
+      scoreInput({
+        profileFlags: emptyFlags,
+        contextOverride: {
+          targetUser: "child_4_12",
+          extraAllergens: [],
+          goalOverride: null,
+          rawTranscript: "es para un niño",
+          extractedAt: "2027-01-01T12:00:00.000Z",
+        },
+      }),
+    );
+    expect(ev.profileApplied).toBe(true);
+    expect(ev.contextOverrideApplied).toBe(true);
+    expect(ev.effectiveFlags?.isChild).toBe(true);
+    const verdict = renderVerdict(ev, "es", FULL_COMPLETENESS);
+    expect(verdict.profile_flags?.isChild).toBe(true);
+  });
+
+  it("sodio estricto usa el mismo hazardKey que sodio base (sin doble penalización)", () => {
+    const ev = evaluateScore(
+      scoreInput({
+        per100: panel({ sodium_mg: 700 }),
+        profileFlags: { ...emptyFlags, strictSodium: true },
+      }),
+    );
+    const sodiumRules = ev.applied.filter((r) => r.hazardKey === "sodium");
+    expect(sodiumRules).toHaveLength(1);
+    expect(sodiumRules[0].ruleId).toContain("NUT_SODIUM_STRICT");
+  });
+});

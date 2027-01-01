@@ -15,6 +15,7 @@ import {
   Images,
 } from "lucide-react";
 import { Button, Modal } from "./UI";
+import { createLiveBarcodeLoop } from "@/lib/client/barcode";
 import type { RequestedAngle } from "@/lib/contracts/schemas";
 
 interface CameraViewProps {
@@ -36,24 +37,6 @@ const GUIDE_LABELS: Record<string, string> = {
   other: "Producto",
 };
 
-type DetectorLike = {
-  detect: (source: HTMLCanvasElement) => Promise<Array<{ rawValue: string }>>;
-};
-
-function createDetector(): DetectorLike | null {
-  const w = window as unknown as {
-    BarcodeDetector?: new (options: { formats: string[] }) => DetectorLike;
-  };
-  if (typeof w.BarcodeDetector !== "function") return null;
-  try {
-    return new w.BarcodeDetector({
-      formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39"],
-    });
-  } catch {
-    return null;
-  }
-}
-
 export function CameraView({
   open,
   onClose,
@@ -66,9 +49,8 @@ export function CameraView({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const detectorRef = useRef<DetectorLike | null>(null);
+  const stopBarcodeLoopRef = useRef<(() => void) | null>(null);
   const lastCodeRef = useRef<string | null>(null);
-  const scanTimerRef = useRef<number | null>(null);
 
   const [ready, setReady] = useState(false);
   const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
@@ -80,9 +62,9 @@ export function CameraView({
   const [flash, setFlash] = useState(false);
 
   const stopCamera = useCallback(() => {
-    if (scanTimerRef.current !== null) {
-      window.clearInterval(scanTimerRef.current);
-      scanTimerRef.current = null;
+    if (stopBarcodeLoopRef.current) {
+      stopBarcodeLoopRef.current();
+      stopBarcodeLoopRef.current = null;
     }
     const stream = streamRef.current;
     if (stream) {
@@ -157,33 +139,19 @@ export function CameraView({
       }
       setReady(true);
 
-      if (scanTimerRef.current !== null) window.clearInterval(scanTimerRef.current);
-      if (!detectorRef.current) detectorRef.current = createDetector();
-      scanTimerRef.current = window.setInterval(() => {
-        const det = detectorRef.current;
-        const v = videoRef.current;
-        const c = canvasRef.current;
-        if (!det || !v || !c || v.readyState !== 4 || lastCodeRef.current) return;
-        try {
-          c.width = v.videoWidth;
-          c.height = v.videoHeight;
-          const ctx = c.getContext("2d", { willReadFrequently: true });
-          if (!ctx) return;
-          ctx.drawImage(v, 0, 0, c.width, c.height);
-          void det.detect(c)
-            .then((codes) => {
-              const value = codes?.[0]?.rawValue;
-              if (value && !lastCodeRef.current) {
-                lastCodeRef.current = value;
-                setFoundCode(value);
-                navigator.vibrate?.(40);
-              }
-            })
-            .catch(() => undefined);
-        } catch {
-          /* frame skipped */
-        }
-      }, 350);
+      if (stopBarcodeLoopRef.current) {
+        stopBarcodeLoopRef.current();
+        stopBarcodeLoopRef.current = null;
+      }
+      if (video) {
+        stopBarcodeLoopRef.current = createLiveBarcodeLoop(video, (value) => {
+          if (!lastCodeRef.current) {
+            lastCodeRef.current = value;
+            setFoundCode(value);
+            navigator.vibrate?.(40);
+          }
+        });
+      }
     } catch (err) {
       const e = err as Error;
       if (e.name === "NotAllowedError" || e.name === "PermissionDeniedError") {

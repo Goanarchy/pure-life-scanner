@@ -37,6 +37,12 @@ Pure Life Scanner is a free, privacy-first progressive web app (PWA) that reads 
 |---|---|
 | ![Cart](docs/screenshots/basket1.png) | ![Calendar](docs/screenshots/cal1.png) |
 
+### Recent mobile captures
+
+| Live analysis result | Scanning overlay | Label preview during scan |
+|---|---|---|
+| ![Live result](docs/screenshots/shot_home2.png) | ![Scanning overlay](docs/screenshots/shot_result.png) | ![Label preview](docs/screenshots/shot_cart.png) |
+
 ---
 
 ## Tech stack
@@ -45,7 +51,7 @@ Pure Life Scanner is a free, privacy-first progressive web app (PWA) that reads 
 - **Tailwind-free, inline-style design system** (mobile-safe for Chrome Android)
 - **Motion** for springs/transitions, **Lucide** icons, **Recharts** + **three.js / react-three-fiber** for data-viz & 3D
 - **Gemini** (free tier) for vision; **Open Food Facts / openFDA** for enrichment
-- **Vitest** test suite (199 tests) — scoring fixtures locked (granola = 100, soda = 49)
+- **Vitest** test suite (206 tests) — scoring fixtures locked (granola = 100, soda = 49) + regression coverage for v2.0 profiles, allergen overrides, API validation, and openFDA matching
 
 ---
 
@@ -73,7 +79,7 @@ docs/             # design-system, product specs, architecture, screenshots
 npm install
 cp .env.example .env.local   # add GEMINI_API_KEY (free tier works)
 npm run dev                  # http://localhost:3000
-npm test                     # 199 tests
+npm test                     # 206 tests
 npm run build                # production build
 ```
 

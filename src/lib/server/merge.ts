@@ -17,7 +17,7 @@ export interface MissingInfo {
 }
 
 /**
- * ExtracciÃ³n fusionada: conserva la forma de `VisualExtraction`, pero la
+ * Extracción fusionada: conserva la forma de `VisualExtraction`, pero la
  * identidad puede enriquecerse con Open Food Facts (`barcode_off`), por lo que
  * `verified_via` deja de ser el literal `"label"` del extractor visual.
  */
@@ -45,7 +45,7 @@ function countNonNull(obj: object): number {
   return Object.values(obj).filter((v) => v !== null && v !== undefined).length;
 }
 
-/** Orden determinista de preferencia entre fotos: calidad, nutriciÃ³n y riqueza. */
+/** Orden determinista de preferencia entre fotos: calidad, nutrición y riqueza. */
 function rankExtractions(exs: VisualExtraction[]): VisualExtraction[] {
   return exs
     .map((e, index) => ({
@@ -151,7 +151,7 @@ function mergeRadiography(ranked: VisualExtraction[]): LabelRadiography {
   };
 }
 
-/** Calcula quÃ© falta en la extracciÃ³n fusionada (determinista, sin LLM). */
+/** Calcula qué falta en la extracción fusionada (determinista, sin LLM). */
 export function computeMissing(extraction: MergedExtraction): MissingInfo[] {
   const missing: MissingInfo[] = [];
   const id = extraction.product_identity;
@@ -174,16 +174,16 @@ export function computeMissing(extraction: MergedExtraction): MissingInfo[] {
 }
 
 /**
- * FusiÃ³n determinista de N fotos + OFF + pista de cÃ³digo de barras.
+ * Fusión determinista de N fotos + OFF + pista de código de barras.
  * - Identidad: primero no-nulo por ranking de calidad; OFF solo rellena huecos.
- * - NutriciÃ³n: se elige UNA extracciÃ³n (nunca se mezclan columnas de fotos distintas).
- * - Ingredientes: lista completa mÃ¡s larga; si ninguna es completa, la mÃ¡s larga.
+ * - Nutrición: se elige UNA extracción (nunca se mezclan columnas de fotos distintas).
+ * - Ingredientes: lista completa más larga; si ninguna es completa, la más larga.
  */
 export function mergeExtractions(
   exs: VisualExtraction[],
   opts: { off?: OffLookup | null; barcodeHint?: string | null } = {},
 ): MergeOutcome {
-  if (exs.length === 0) throw new Error("mergeExtractions requiere al menos una extracciÃ³n");
+  if (exs.length === 0) throw new Error("mergeExtractions requiere al menos una extracción");
   const ranked = rankExtractions(exs);
   const primary = ranked[0];
 
@@ -215,7 +215,7 @@ export function mergeExtractions(
   const barcode = labelBarcode ?? hintBarcode ?? (offBarcode && /^\d{8,14}$/.test(offBarcode) ? offBarcode : null);
 
   // Debe calcularse antes de que OFF rellene huecos: si no, un nombre aportado
-  // solo por OFF se contar��a como identidad vista en la etiqueta.
+  // solo por OFF se contaría como identidad vista en la etiqueta.
   const labelIdentityUsed = Boolean(name || brand);
   let offUsed = false;
   if (off) {

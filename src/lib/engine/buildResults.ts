@@ -20,6 +20,7 @@ import {
   type RadarSignals,
   type ScoreEvaluation,
 } from "./scoring";
+import { normalizeUrlKey } from "@/lib/ai/urlKey";
 import type { RadarCategory, RadarRunMeta, RawRadarItem } from "./radarTypes";
 
 export interface BuildInputs {
@@ -77,7 +78,7 @@ function localizedIngredientAudit(resolved: ResolvedIngredient, lang: Locale): I
   if (!entry) {
     const note =
       lang === "es"
-        ? "No clasificado en lexicon v" + LEXICON_VERSION + "; sin seÃ±al de riesgo verificada."
+        ? "No clasificado en lexicon v" + LEXICON_VERSION + "; sin señal de riesgo verificada."
         : "Not classified in lexicon v" + LEXICON_VERSION + "; no verified risk signal.";
     return {
       raw_name: resolved.rawName,
@@ -88,7 +89,7 @@ function localizedIngredientAudit(resolved: ResolvedIngredient, lang: Locale): I
       regulatory_flags: [],
       deep_dive_detail:
         lang === "es"
-          ? "Pure Life Scanner solo clasifica ingredientes presentes en su glosario versionado y con evidencia enlazada. Este ingrediente no estÃ¡ en el glosario, por lo que se deja como neutro y no se inventa una evaluaciÃ³n."
+          ? "Pure Life Scanner solo clasifica ingredientes presentes en su glosario versionado y con evidencia enlazada. Este ingrediente no está en el glosario, por lo que se deja como neutro y no se inventa una evaluación."
           : "Pure Life Scanner only classifies ingredients present in its versioned, evidence-linked lexicon. This ingredient is not in the lexicon, so it stays neutral and no assessment is invented.",
       lexicon_id: null,
       evidence: [],
@@ -142,22 +143,6 @@ function uniqueItems(items: RawRadarItem[]): RawRadarItem[] {
   return out;
 }
 
-function normalizeUrlKey(url: string): string {
-  try {
-    const u = new URL(url);
-    u.hash = "";
-    for (const key of [...u.searchParams.keys()]) {
-      if (key.toLowerCase().startsWith("utm_")) u.searchParams.delete(key);
-    }
-    const host = u.host.toLowerCase().replace(/^www\./, "");
-    const path = u.pathname.replace(/\/+$/, "");
-    const search = u.searchParams.toString();
-    return `${host}${path}${search ? `?${search}` : ""}`;
-  } catch {
-    return url.trim().toLowerCase();
-  }
-}
-
 export function buildGlobalIntelligence(items: RawRadarItem[], meta: RadarRunMeta, lang: Locale): GlobalIntelligence {
   const clean = uniqueItems(items).filter((i) => /^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$/.test(i.date));
   const by = (...cats: RadarCategory[]) => clean.filter((i) => cats.includes(i.category)).map((i) => localizedIntelItem(i, lang));
@@ -200,7 +185,7 @@ export function buildScan(input: BuildInputs): BuiltScan {
   const resolved = resolveIngredients(input.ingredientsRaw);
   const nutrition = computeNutrition(input.nutritionExtraction);
 
-  // --- SeÃ±ales del Radar ---
+  // --- Señales del Radar ---
   const radarItems = uniqueItems([...input.radarItems]);
   const recalls = radarItems.filter((i) => i.category === "recall");
   const recallConfirmed = recalls.some((i) => i.matchLevel === "confirmed");

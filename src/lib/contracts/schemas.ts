@@ -44,7 +44,7 @@ const nullableNumber = z.number().finite().nullable();
 const nullableString = z.string().nullable();
 
 /* ------------------------------------------------------------------ */
-/*  v2.0 â€” Perfil de salud, contexto de voz, banderas de perfil        */
+/*  v2.0 — Perfil de salud, contexto de voz, banderas de perfil        */
 /* ------------------------------------------------------------------ */
 
 export const UserHealthProfileSchema = z

@@ -120,6 +120,23 @@ function scoreNameMatch(queryName: string | null, candidateName: string | null):
   return overlap / Math.max(qt.size, 1) * 4;
 }
 
+const MAX_CACHE_ENTRIES = 500;
+
+function setCacheBounded<T>(cache: Map<string, CacheEntry<T>>, key: string, value: T, ttlMs: number): void {
+  const now = Date.now();
+  if (cache.size >= MAX_CACHE_ENTRIES) {
+    for (const [k, v] of cache) {
+      if (v.expiresAt <= now) cache.delete(k);
+    }
+    while (cache.size >= MAX_CACHE_ENTRIES) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+  }
+  cache.set(key, { value, expiresAt: now + ttlMs });
+}
+
 export class OpenFoodFactsClient {
   private config: OffClientConfig;
   private productCache = new Map<string, CacheEntry<OffLookup>>();
@@ -138,20 +155,21 @@ export class OpenFoodFactsClient {
     return headers;
   }
 
-  private async fetchWithRetry<T>(url: string, options: RequestInit, attempt = 1): Promise<T> {
-    const maxAttempts = 3;
-    const baseDelayMs = 700;
+  private async fetchWithRetry<T>(url: string, options: RequestInit, attempt = 1): Promise<T | null> {
+    const maxAttempts = 2;
+    const baseDelayMs = 450;
     try {
       const res = await fetch(url, options);
+      if (res.status === 404) return null;
       if ((res.status === 429 || res.status === 503) && attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, baseDelayMs * 2 ** (attempt - 1)));
+        await new Promise((r) => setTimeout(r, baseDelayMs * attempt));
         return this.fetchWithRetry<T>(url, options, attempt + 1);
       }
       if (!res.ok) throw new Error(`OFF HTTP ${res.status}`);
       return (await res.json()) as T;
     } catch (err) {
-      if (attempt < maxAttempts && (err instanceof TypeError || err instanceof DOMException || (err instanceof Error && /OFF HTTP 429|503/.test(err.message)))) {
-        await new Promise((r) => setTimeout(r, baseDelayMs * 2 ** (attempt - 1)));
+      if (attempt < maxAttempts && (err instanceof TypeError || (err instanceof Error && /OFF HTTP (429|503)/.test(err.message)))) {
+        await new Promise((r) => setTimeout(r, baseDelayMs * attempt));
         return this.fetchWithRetry<T>(url, options, attempt + 1);
       }
       throw err;
@@ -203,7 +221,7 @@ export class OpenFoodFactsClient {
         if (data && data.status === 1 && data.product) {
           const mapped = this.mapProduct(data.product, "barcode");
           const result = { ...mapped, barcode: mapped.barcode ?? candidate };
-          this.productCache.set(cacheKey, { value: result, expiresAt: now + this.config.cacheTtlMs });
+          setCacheBounded(this.productCache, cacheKey, result, this.config.cacheTtlMs);
           return result;
         }
         last = { ...EMPTY_LOOKUP, ok: true, found: false, barcode: candidate };
@@ -212,7 +230,10 @@ export class OpenFoodFactsClient {
       }
     }
 
-    this.productCache.set(cacheKey, { value: last, expiresAt: now + this.config.cacheTtlMs });
+    // No cachear fallos de red/HTTP transitorios durante toda la hora
+    if (last.ok) {
+      setCacheBounded(this.productCache, cacheKey, last, this.config.cacheTtlMs);
+    }
     return last;
   }
 
@@ -242,11 +263,11 @@ export class OpenFoodFactsClient {
     const url = `${this.config.baseUrl}/cgi/search.pl?${params.toString()}`;
 
     try {
-      const data = await this.fetchWithRetry<{ products?: OffProductRaw }>(url, {
+      const data = await this.fetchWithRetry<{ products?: OffProductRaw[] }>(url, {
         headers: this.getHeaders(),
         signal: AbortSignal.timeout(this.config.timeoutMs),
       });
-      const products = Array.isArray(data.products) ? data.products : [];
+      const products = Array.isArray(data?.products) ? data.products : [];
       let best: { score: number; p: OffProductRaw } | null = null;
       for (const p of products) {
         const candidateName = this.productName(p);
@@ -272,7 +293,7 @@ export class OpenFoodFactsClient {
       if (best && best.score >= 4.5) {
         result = this.mapProduct(best.p, "search");
       }
-      this.searchCache.set(cacheKey, { value: result, expiresAt: now + this.config.cacheTtlMs });
+      setCacheBounded(this.searchCache, cacheKey, result, this.config.cacheTtlMs);
       return result;
     } catch {
       return { ...EMPTY_LOOKUP, ok: false, found: false };

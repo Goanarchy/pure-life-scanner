@@ -51,19 +51,19 @@ export function evaluateScore(input: ScoreInput): ScoreEvaluation {
       ...(input.profileFlags?.allergenFlags ?? []),
       ...(input.contextOverride?.extraAllergens ?? []),
     ])],
-    strictSodium: input.profileFlags?.strictSodium ?? false,
-    strictAddedSugar: input.profileFlags?.strictAddedSugar ?? false,
-    strictRefinedCarbs: input.profileFlags?.strictRefinedCarbs ?? false,
-    strictCaffeine: input.profileFlags?.strictCaffeine ?? false,
-    strictArtificialSweeteners: input.profileFlags?.strictArtificialSweeteners ?? false,
-    strictSyntheticColors: input.profileFlags?.strictSyntheticColors ?? false,
-    goalPostWorkout: input.profileFlags?.goalPostWorkout ?? input.contextOverride?.goalOverride === "post_workout",
-    isChild: input.profileFlags?.isChild ?? (input.contextOverride?.targetUser === "child_0_3" || input.contextOverride?.targetUser === "child_4_12"),
-    isSenior: input.profileFlags?.isSenior ?? input.contextOverride?.targetUser === "senior_65_plus",
-    isPregnant: input.profileFlags?.isPregnant ?? input.contextOverride?.targetUser === "pregnant_person",
+    strictSodium: Boolean(input.profileFlags?.strictSodium),
+    strictAddedSugar: Boolean(input.profileFlags?.strictAddedSugar),
+    strictRefinedCarbs: Boolean(input.profileFlags?.strictRefinedCarbs),
+    strictCaffeine: Boolean(input.profileFlags?.strictCaffeine),
+    strictArtificialSweeteners: Boolean(input.profileFlags?.strictArtificialSweeteners),
+    strictSyntheticColors: Boolean(input.profileFlags?.strictSyntheticColors),
+    goalPostWorkout: Boolean(input.profileFlags?.goalPostWorkout || input.contextOverride?.goalOverride === "post_workout"),
+    isChild: Boolean(input.profileFlags?.isChild || input.contextOverride?.targetUser === "child_0_3" || input.contextOverride?.targetUser === "child_4_12"),
+    isSenior: Boolean(input.profileFlags?.isSenior || input.contextOverride?.targetUser === "senior_65_plus"),
+    isPregnant: Boolean(input.profileFlags?.isPregnant || input.contextOverride?.targetUser === "pregnant_person"),
   };
 
-  const profileApplied = Boolean(input.profileFlags && Object.values(input.profileFlags).some((v) => Array.isArray(v) ? v.length > 0 : v));
+  const profileApplied = Object.values(effectiveFlags).some((v) => Array.isArray(v) ? v.length > 0 : v);
   const contextOverrideApplied = Boolean(input.contextOverride);
 
   // Calcular score con perfil/contexto
@@ -97,7 +97,8 @@ export function evaluateScore(input: ScoreInput): ScoreEvaluation {
     hasTransTrigger: coreResult.hasTransTrigger,
     recallConfirmed: coreResult.recallConfirmed,
     baseScore,
-    profileApplied: true,
+    profileApplied,
+    effectiveFlags: profileApplied ? effectiveFlags : undefined,
     contextOverrideApplied,
   };
 }
@@ -237,19 +238,7 @@ export function renderVerdict(evaluation: ScoreEvaluation, lang: Locale, complet
     is_provisional: evaluation.isProvisional,
     data_completeness: evaluation.completeness,
     profile_applied: evaluation.profileApplied,
-    profile_flags: evaluation.profileApplied ? {
-      allergenFlags: [],
-      strictSodium: false,
-      strictAddedSugar: false,
-      strictRefinedCarbs: false,
-      strictCaffeine: false,
-      strictArtificialSweeteners: false,
-      strictSyntheticColors: false,
-      goalPostWorkout: false,
-      isChild: false,
-      isSenior: false,
-      isPregnant: false,
-    } : null,
+    profile_flags: evaluation.profileApplied && evaluation.effectiveFlags ? evaluation.effectiveFlags : null,
     context_override_applied: evaluation.contextOverrideApplied,
     base_score_0_to_100: evaluation.baseScore,
   };

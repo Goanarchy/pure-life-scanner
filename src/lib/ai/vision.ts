@@ -43,7 +43,14 @@ function geminiText(data: unknown): string {
   return parts.map((p) => p.text ?? "").join("");
 }
 
-async function callOpenAiVision(image: VisionImage): Promise<VisualExtraction> {
+function combineSignals(timeoutMs: number, clientSignal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (!clientSignal) return timeout;
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([clientSignal, timeout]);
+  return timeout;
+}
+
+async function callOpenAiVision(image: VisionImage, clientSignal?: AbortSignal): Promise<VisualExtraction> {
   const env = getEnv();
   if (!env.openaiKey) throw new VisionError("VISION_NOT_CONFIGURED", "OPENAI_API_KEY no está configurada.", false);
 
@@ -89,9 +96,10 @@ async function callOpenAiVision(image: VisionImage): Promise<VisualExtraction> {
             json_schema: { name: "visual_extraction", strict: true, schema },
           },
         }),
-        signal: AbortSignal.timeout(env.timeouts.vision),
+        signal: combineSignals(env.timeouts.vision, clientSignal),
       });
     } catch (err) {
+      if (clientSignal?.aborted) throw new VisionError("ABORTED", "Análisis cancelado por el usuario.", false);
       const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
       throw new VisionError(
         isTimeout ? "VISION_TIMEOUT" : "VISION_NETWORK_ERROR",
@@ -132,15 +140,21 @@ async function callOpenAiVision(image: VisionImage): Promise<VisualExtraction> {
 const TRANSIENT_VISION_STATUSES = new Set([429, 502, 503, 504]);
 const TRANSIENT_RETRY_DELAY_MS = 1000;
 
-async function fetchVisionWithTransientRetry(url: string, init: RequestInit): Promise<Response> {
-  const first = await fetch(url, init);
+async function fetchVisionWithTransientRetry(
+  url: string,
+  init: Omit<RequestInit, "signal">,
+  timeoutMs: number,
+  clientSignal?: AbortSignal,
+): Promise<Response> {
+  const first = await fetch(url, { ...init, signal: combineSignals(timeoutMs, clientSignal) });
   if (!TRANSIENT_VISION_STATUSES.has(first.status)) return first;
   await first.text().catch(() => "");
   await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAY_MS));
-  return fetch(url, init);
+  if (clientSignal?.aborted) throw new VisionError("ABORTED", "Análisis cancelado por el usuario.", false);
+  return fetch(url, { ...init, signal: combineSignals(timeoutMs, clientSignal) });
 }
 
-async function callGeminiVision(image: VisionImage): Promise<VisualExtraction> {
+async function callGeminiVision(image: VisionImage, clientSignal?: AbortSignal): Promise<VisualExtraction> {
   const env = getEnv();
   if (!env.geminiKey) throw new VisionError("VISION_NOT_CONFIGURED", "GEMINI_API_KEY no está configurada.", false);
 
@@ -183,10 +197,13 @@ async function callGeminiVision(image: VisionImage): Promise<VisualExtraction> {
               responseJsonSchema: getExtractorJsonSchema(),
             },
           }),
-          signal: AbortSignal.timeout(env.timeouts.vision),
         },
+        env.timeouts.vision,
+        clientSignal,
       );
     } catch (err) {
+      if (err instanceof VisionError) throw err;
+      if (clientSignal?.aborted) throw new VisionError("ABORTED", "Análisis cancelado por el usuario.", false);
       const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
       throw new VisionError(
         isTimeout ? "VISION_TIMEOUT" : "VISION_NETWORK_ERROR",
@@ -221,7 +238,7 @@ async function callGeminiVision(image: VisionImage): Promise<VisualExtraction> {
 }
 
 /** Extrae la etiqueta de UNA imagen. Lanza VisionError con código estable. */
-export async function extractLabel(image: VisionImage): Promise<VisualExtraction> {
+export async function extractLabel(image: VisionImage, clientSignal?: AbortSignal): Promise<VisualExtraction> {
   const provider = getEnv().visionProvider;
   if (!provider) {
     throw new VisionError(
@@ -230,5 +247,5 @@ export async function extractLabel(image: VisionImage): Promise<VisualExtraction
       false,
     );
   }
-  return provider === "openai" ? callOpenAiVision(image) : callGeminiVision(image);
+  return provider === "openai" ? callOpenAiVision(image, clientSignal) : callGeminiVision(image, clientSignal);
 }

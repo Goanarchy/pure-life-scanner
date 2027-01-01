@@ -126,6 +126,30 @@ function parseFlexibleDate(raw: string): string | null {
 
 const tokenCache = new Map<string, { at: number; records: (EnforcementRecord & { _sourceUrl: string })[] }>();
 const CACHE_TTL_MS = 60 * 60 * 1000;
+const TOKEN_CACHE_MAX = 200;
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasWordToken(haystack: string, token: string): boolean {
+  return new RegExp(`(?:^|\\s)${escapeRegex(token)}(?:$|\\s)`).test(haystack);
+}
+
+function setTokenCache(token: string, records: (EnforcementRecord & { _sourceUrl: string })[]): void {
+  const now = Date.now();
+  if (tokenCache.size >= TOKEN_CACHE_MAX) {
+    for (const [k, v] of tokenCache) {
+      if (now - v.at >= CACHE_TTL_MS) tokenCache.delete(k);
+    }
+    while (tokenCache.size >= TOKEN_CACHE_MAX) {
+      const oldest = tokenCache.keys().next().value;
+      if (oldest === undefined) break;
+      tokenCache.delete(oldest);
+    }
+  }
+  tokenCache.set(token, { at: now, records });
+}
 
 /** URL pública de fuente (sin clave) y URL de red (con api_key si existe). Exportada para tests. */
 export function buildOpenFdaUrls(token: string, apiKey?: string): { sourceUrl: string; fetchUrl: string } {
@@ -145,14 +169,14 @@ async function fetchToken(token: string, timeoutMs: number, apiKey?: string): Pr
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (res.status === 404) {
-      tokenCache.set(token, { at: Date.now(), records: [] });
+      setTokenCache(token, []);
       return { ok: true, records: [] };
     }
     if (!res.ok) return { ok: false, records: [] };
     const data = (await res.json()) as { results?: EnforcementRecord[] };
     // La fuente mostrada al usuario nunca lleva la api_key.
     const records = (data.results ?? []).map((r) => ({ ...r, _sourceUrl: sourceUrl }));
-    tokenCache.set(token, { at: Date.now(), records });
+    setTokenCache(token, records);
     return { ok: true, records };
   } catch {
     return { ok: false, records: [] };
@@ -192,8 +216,8 @@ export async function fetchOpenFdaRecalls(ctx: OpenFdaContext, timeoutMs: number
     const haystack = normalizeText(`${description} ${rec.recalling_firm ?? ""} ${rec.reason_for_recall ?? ""}`);
     const haystackCodes = `${haystack} ${alnumLower(codeInfo)}`;
 
-    const nameHits = nameTokens.filter((t) => haystack.includes(t)).length;
-    const brandHits = brandTokens.filter((t) => haystack.includes(t)).length;
+    const nameHits = nameTokens.filter((t) => hasWordToken(haystack, t)).length;
+    const brandHits = brandTokens.filter((t) => hasWordToken(haystack, t)).length;
     const barcodeMatch = barcodes.some((b) => haystackCodes.includes(b) || description.replace(/\D/g, "").includes(b));
 
     // Parsear code_info del registro FDA
@@ -204,8 +228,9 @@ export async function fetchOpenFdaRecalls(ctx: OpenFdaContext, timeoutMs: number
     const packDateMatch = packDates.some((d) => parsed.packDates.includes(d));
     const bestByMatch = bestByDates.some((d) => parsed.bestByDates.includes(d));
 
-    const productMatch = nameHits >= 2 || (nameHits >= 1 && brandHits >= 1) || nameTokens.length === 1;
-    if (!barcodeMatch && !(productMatch && nameHits >= 1)) continue;
+    // Evitar falsos positivos cuando el nombre tiene un solo token genérico (ej. "Granola", "Yogurt")
+    const productMatch = nameHits >= 2 || (nameHits >= 1 && brandHits >= 1);
+    if (!barcodeMatch && !productMatch) continue;
 
     // Confirmed: barcode match O (lote Y planta) O (pack_date Y best_by)
     const confirmed = barcodeMatch || (lotMatch && plantMatch) || (packDateMatch && bestByMatch);

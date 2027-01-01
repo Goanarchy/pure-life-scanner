@@ -83,4 +83,37 @@ describe("POST /api/scan", () => {
     expect(envelope.result.es.deterministic_verdict.score_0_to_100).toBe(100);
     expect(envelope.result.es.deterministic_verdict.grade_label).toBe("Excelente");
   }, 10_000);
+
+  it("acepta profileFlags y contextOverride v2.0 sin responder 400", async () => {
+    const res = await post(
+      JSON.stringify({
+        mode: "demo",
+        demoId: "granola",
+        profileFlags: {
+          allergenFlags: ["peanuts"],
+          strictSodium: true,
+          strictAddedSugar: false,
+          strictRefinedCarbs: false,
+          strictCaffeine: false,
+          strictArtificialSweeteners: false,
+          strictSyntheticColors: false,
+          goalPostWorkout: false,
+          isChild: false,
+          isSenior: false,
+          isPregnant: false,
+        },
+        contextOverride: {
+          targetUser: "child_4_12",
+          extraAllergens: ["sesame"],
+          goalOverride: null,
+          rawTranscript: "es para mi hijo",
+          extractedAt: "2027-01-01T12:00:00.000Z",
+        },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    const messages = parseSse(await res.text());
+    expect(messages.at(-1)?.event).toBe("result");
+  }, 10_000);
 });

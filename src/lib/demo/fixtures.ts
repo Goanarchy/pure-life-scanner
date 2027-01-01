@@ -9,7 +9,7 @@ import type { RawRadarItem } from "@/lib/engine/radarTypes";
 
 /**
  * Muestras DEMO claramente etiquetadas. No son productos reales ni resultados
- * de bÃºsqueda en vivo: permiten probar todo el pipeline (UI + motor determinista)
+ * de búsqueda en vivo: permiten probar todo el pipeline (UI + motor determinista)
  * sin claves de IA. La UI muestra una cinta "DEMO" siempre que se usan.
  */
 
@@ -29,7 +29,7 @@ const demoGranola: VisualExtraction = {
   },
   product_identity: {
     brand: "Andes Harvest",
-    name: "Granola Integral Almendras & ChÃ­a",
+    name: "Granola Integral Almendras & Chía",
     variant: "Original",
     category: "Granola",
     barcode: "7891000000017",
@@ -57,7 +57,7 @@ const demoGranola: VisualExtraction = {
       { kind: "storage", raw_text: "Store in a cool, dry place. Reseal after opening.", confidence: "high" },
     ],
     manufacturer_info: {
-      raw_text: "Andes Harvest Foods Â· 1200 Valley Rd, Boulder, CO 80301, USA Â· andesharvest.example",
+      raw_text: "Andes Harvest Foods · 1200 Valley Rd, Boulder, CO 80301, USA · andesharvest.example",
       name: "Andes Harvest Foods",
       address: "1200 Valley Rd, Boulder, CO 80301",
       country: "USA",
@@ -119,7 +119,7 @@ const demoGranolaRadar: RawRadarItem[] = [
     category: "study",
     sentiment: "positive",
     date: "2020-04-29",
-    sourceName: "WHO â€” Healthy diet (hoja informativa)",
+    sourceName: "WHO — Healthy diet (hoja informativa)",
     sourceUrl: WHO_HEALTHY_URL,
     matchLevel: "not_applicable",
     curated: false,
@@ -127,9 +127,9 @@ const demoGranolaRadar: RawRadarItem[] = [
       es: {
         title: "OMS: los cereales integrales forman parte de una dieta saludable",
         summary:
-          "La hoja informativa de la OMS sobre alimentaciÃ³n saludable incluye los cereales integrales entre los componentes bÃ¡sicos de una dieta equilibrada.",
+          "La hoja informativa de la OMS sobre alimentación saludable incluye los cereales integrales entre los componentes básicos de una dieta equilibrada.",
         deepDive:
-          "La OMS recomienda cereales integrales junto con frutas, verduras, legumbres y frutos secos. Es un dato de contexto general sobre el ingrediente principal (avena integral), no un estudio especÃ­fico de esta marca. Elemento de radar de demostraciÃ³n.",
+          "La OMS recomienda cereales integrales junto con frutas, verduras, legumbres y frutos secos. Es un dato de contexto general sobre el ingrediente principal (avena integral), no un estudio específico de esta marca. Elemento de radar de demostración.",
       },
       en: {
         title: "WHO: whole grains are part of a healthy diet",
@@ -164,7 +164,7 @@ const demoCola: VisualExtraction = {
       { kind: "lot_code", raw_text: "FL-90210", parsed_value: null, confidence: "high" },
     ],
     regulatory_and_deposit_codes: [
-      { code_type: "deposit", raw_text: "ME-HI 5Â¢", jurisdiction: "Maine / HawÃ¡i, EE. UU.", confidence: "medium" },
+      { code_type: "deposit", raw_text: "ME-HI 5¢", jurisdiction: "Maine / Hawái, EE. UU.", confidence: "medium" },
     ],
     symbols_and_certifications: [
       { name_raw: "How2Recycle", raw_text: null, confidence: "medium", basis: "recognized_symbol" },
@@ -174,7 +174,7 @@ const demoCola: VisualExtraction = {
       { kind: "other", raw_text: "Not recommended for children.", confidence: "medium" },
     ],
     manufacturer_info: {
-      raw_text: "Fizz Lab Beverages Â· 88 Citrus Ave, Tampa, FL 33602, USA",
+      raw_text: "Fizz Lab Beverages · 88 Citrus Ave, Tampa, FL 33602, USA",
       name: "Fizz Lab Beverages",
       address: "88 Citrus Ave, Tampa, FL 33602",
       country: "USA",
@@ -236,11 +236,11 @@ const demoColaRadar: RawRadarItem[] = [
     curated: false,
     text: {
       es: {
-        title: "UE: advertencia obligatoria para mezclas de colorantes con efecto sobre la atenciÃ³n infantil",
+        title: "UE: advertencia obligatoria para mezclas de colorantes con efecto sobre la atención infantil",
         summary:
-          "El Reglamento 1333/2008 exige etiquetar los alimentos con E102, E104, E110, E122, E124 o E129 con una advertencia sobre actividad y atenciÃ³n en niÃ±os.",
+          "El Reglamento 1333/2008 exige etiquetar los alimentos con E102, E104, E110, E122, E124 o E129 con una advertencia sobre actividad y atención en niños.",
         deepDive:
-          "La advertencia se basa en el estudio de Southampton sobre mezclas de colorantes y benzoato de sodio. No es una prohibiciÃ³n: los colorantes siguen autorizados en la UE con esa declaraciÃ³n obligatoria. Elemento de radar de demostraciÃ³n.",
+          "La advertencia se basa en el estudio de Southampton sobre mezclas de colorantes y benzoato de sodio. No es una prohibición: los colorantes siguen autorizados en la UE con esa declaración obligatoria. Elemento de radar de demostración.",
       },
       en: {
         title: "EU: mandatory warning for colour mixes affecting children's attention",
@@ -266,16 +266,16 @@ export interface DemoFixture {
 export const DEMO_FIXTURES: DemoFixture[] = [
   {
     id: "granola",
-    title: { es: "Granola integral con almendras y chÃ­a", en: "Whole grain granola with almonds & chia" },
+    title: { es: "Granola integral con almendras y chía", en: "Whole grain granola with almonds & chia" },
     subtitle: {
-      es: "Etiqueta completa y legible Â· muestra un producto bien formulado con matices.",
-      en: "Complete, legible label Â· shows a well-formulated product with nuances.",
+      es: "Etiqueta completa y legible · muestra un producto bien formulado con matices.",
+      en: "Complete, legible label · shows a well-formulated product with nuances.",
     },
     extraction: demoGranola,
     radarItems: demoGranolaRadar,
     radarNotes: [
       {
-        es: "Radar de demostraciÃ³n: datos precargados, no una bÃºsqueda en vivo. No hay retiros oficiales asociados a esta marca ficticia.",
+        es: "Radar de demostración: datos precargados, no una búsqueda en vivo. No hay retiros oficiales asociados a esta marca ficticia.",
         en: "Demo radar: bundled data, not a live search. There are no official recalls associated with this fictional brand.",
       },
     ],
@@ -285,14 +285,14 @@ export const DEMO_FIXTURES: DemoFixture[] = [
     id: "soda",
     title: { es: "Refresco tropical con colorantes artificiales", en: "Tropical soda with artificial colours" },
     subtitle: {
-      es: "Etiqueta por 100 ml Â· muestra azÃºcares, advertencia de colorantes y tope por mÃºltiples alertas.",
-      en: "Per-100 ml label Â· shows sugars, colour warning and multi-flag hard cap.",
+      es: "Etiqueta por 100 ml · muestra azúcares, advertencia de colorantes y tope por múltiples alertas.",
+      en: "Per-100 ml label · shows sugars, colour warning and multi-flag hard cap.",
     },
     extraction: demoCola,
     radarItems: demoColaRadar,
     radarNotes: [
       {
-        es: "Radar de demostraciÃ³n: datos precargados, no una bÃºsqueda en vivo. La restricciÃ³n de colorantes proviene del glosario versionado.",
+        es: "Radar de demostración: datos precargados, no una búsqueda en vivo. La restricción de colorantes proviene del glosario versionado.",
         en: "Demo radar: bundled data, not a live search. The colour restriction comes from the versioned lexicon.",
       },
     ],

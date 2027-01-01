@@ -454,15 +454,24 @@ async function runRssRadar(ctx: RadarPromptContext): Promise<WebRadarResult> {
   };
 }
 
+const GROUNDING_COOLDOWN_MS = 30 * 60 * 1000;
+let groundingDisabledUntil = 0;
+
+function isGroundingUnavailableError(error: string | undefined): boolean {
+  if (!error) return false;
+  return /^radar_http_(400|403|404)\b/.test(error);
+}
+
 /**
  * Radar web: intenta primero el grounding del proveedor (requiere plan de pago
  * en Gemini 3.x) y, si falla o no está configurado, usa el respaldo RSS sin
- * clave. Devuelve ok:false solo si ambas vías fallan (nunca lanza).
+ * clave. Incluye circuit-breaker de 30 min cuando el plan no soporta grounding.
+ * Devuelve ok:false solo si ambas vías fallan (nunca lanza).
  */
 export async function runWebRadar(ctx: RadarPromptContext): Promise<WebRadarResult> {
   const env = getEnv();
   let grounded: WebRadarResult | null = null;
-  if (env.radarProvider) {
+  if (env.radarProvider && Date.now() >= groundingDisabledUntil) {
     const prompt = buildRadarPrompt(ctx);
     grounded =
       env.radarProvider === "openai"
@@ -470,6 +479,9 @@ export async function runWebRadar(ctx: RadarPromptContext): Promise<WebRadarResu
         : await callGeminiRadar(prompt, env.timeouts.radar);
     grounded.source = "grounding";
     if (grounded.ok && grounded.error !== "radar_no_citations") return grounded;
+    if (!grounded.ok && isGroundingUnavailableError(grounded.error)) {
+      groundingDisabledUntil = Date.now() + GROUNDING_COOLDOWN_MS;
+    }
   }
 
   const rss = await runRssRadar(ctx);

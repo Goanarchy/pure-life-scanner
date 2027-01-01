@@ -11,7 +11,7 @@ export interface StageEvent {
   detail?: string;
 }
 
-export type BlockingKey = "nutrition" | "ingredients" | "identity";
+export type BlockingKey = "nutrition" | "ingredients" | "identity" | "traceability";
 
 export interface RequestPhotoEvent {
   angle: RequestedAngle;

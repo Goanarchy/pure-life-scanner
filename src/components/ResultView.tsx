@@ -19,6 +19,7 @@ import type { RequestPhotoEvent, ResultEnvelope } from "@/lib/contracts/stream";
 import type { SheetState } from "@/components/resultTypes";
 import { resultTitle } from "@/lib/client/nutritionView";
 import { gradeTone } from "@/lib/client/nutritionView";
+import { usePrefs } from "./providers";
 
 interface ResultViewProps {
   envelope: ResultEnvelope;
@@ -44,7 +45,7 @@ const EXPLAIN_TEXTS = {
 };
 
 export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpenSheet, onNewScan, onTakePhoto, onAddFiles, onRetryRadar, inCart, onOpenBasket }: ResultViewProps) {
-  const { lang } = { lang: "es" }; // simplified
+  const { lang } = usePrefs();
   const [tab, setTab] = useState<TabId>("overview");
   const [explainOpen, setExplainOpen] = useState<string | null>(null);
   const [scoreStuck, setScoreStuck] = useState(false);
@@ -61,7 +62,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
     obs.observe(el);
     return () => obs.disconnect();
   }, [envelope]);
-  const result = envelope.result.es;
+  const result = envelope.result[lang];
   const meta = envelope.meta;
   const id = result.product_identity;
   const v = result.deterministic_verdict;
@@ -161,7 +162,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
             <div style={{ fontSize: 12.5, fontWeight: 700, color: "#f8fffb", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {resultTitle(result)}
             </div>
-            <div style={{ fontSize: 11, fontWeight: 600, color: currentTone.text }}>{currentTone.label}</div>
+            <div style={{ fontSize: 11, fontWeight: 600, color: currentTone.text }}>{v.grade_label}</div>
           </div>
           <Button variant="ghost" size="sm" onClick={() => onOpenSheet({ kind: "breakdown" })} style={{ color: "#9fd8c2", fontSize: 12, fontWeight: 650 }}>
             Detalle

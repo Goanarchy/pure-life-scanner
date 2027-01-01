@@ -93,6 +93,7 @@ export interface ScoreEvaluation {
   recallConfirmed: boolean;
   baseScore: number | null;
   profileApplied: boolean;
+  effectiveFlags?: ProfileRuleFlags;
   contextOverrideApplied: boolean;
 }
 
@@ -335,31 +336,45 @@ export function evaluateScoreCore(
 
   /* --------------------- v2.0: Modificadores de perfil/contexto --------------------- */
 
-  // OVERRIDE_ALLERGEN: alérgeno declarado presente en ingredientes o trazas
+  const ALLERGEN_SYNONYMS: Record<string, string[]> = {
+    gluten: ["gluten", "wheat", "trigo", "barley", "cebada", "rye", "centeno", "spelt", "espelta", "malt", "malta", "semolina", "semola"],
+    peanuts: ["peanut", "peanuts", "cacahuete", "cacahuetes", "mani", "maní", "arachis"],
+    cacahuetes: ["peanut", "peanuts", "cacahuete", "cacahuetes", "mani", "maní", "arachis"],
+    mani: ["peanut", "peanuts", "cacahuete", "cacahuetes", "mani", "maní", "arachis"],
+    milk: ["milk", "leche", "dairy", "lacteo", "lacteos", "whey", "suero de leche", "casein", "caseina", "lactose", "lactosa"],
+    lactosa: ["milk", "leche", "dairy", "lacteo", "lacteos", "whey", "suero de leche", "casein", "caseina", "lactose", "lactosa"],
+    soy: ["soy", "soya", "soja", "soybean", "lecithin", "lecitina de soja", "tofu"],
+    soja: ["soy", "soya", "soja", "soybean", "lecithin", "lecitina de soja", "tofu"],
+    eggs: ["egg", "eggs", "huevo", "huevos", "albumin", "albumina"],
+    huevo: ["egg", "eggs", "huevo", "huevos", "albumin", "albumina"],
+    tree_nuts: ["almond", "almendra", "walnut", "nuez", "cashew", "anacardo", "hazelnut", "avellana", "pecan", "pistachio", "pistacho", "macadamia"],
+    "frutos secos": ["almond", "almendra", "walnut", "nuez", "cashew", "anacardo", "hazelnut", "avellana", "pecan", "pistachio", "pistacho", "macadamia"],
+    shellfish: ["shellfish", "shrimp", "camaron", "langostino", "crab", "cangrejo", "lobster", "langosta", "marisco", "crustacean"],
+    fish: ["fish", "pescado", "salmon", "tuna", "atun", "cod", "bacalao", "anchovy", "anchoa"],
+    sesame: ["sesame", "sesamo", "ajonjoli", "tahini"],
+  };
+
+  const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const matchesTerm = (text: string, term: string) => {
+    const clean = term.trim().toLowerCase();
+    if (!clean) return false;
+    return new RegExp(`(?:^|[^a-z0-9áéíóúüñ])${escapeRe(clean)}(?:$|[^a-z0-9áéíóúüñ])`, "i").test(text);
+  };
+
+  // OVERRIDE_ALLERGEN: solo se activa cuando el alérgeno está realmente presente en ingredientes.
+  const matchedAllergens: string[] = [];
   for (const allergen of effectiveFlags.allergenFlags) {
-    const allergenLower = allergen.toLowerCase();
-    const ingMatch = input.ingredients.find((ing) =>
-      ing.hazardKey?.toLowerCase().includes(allergenLower) ||
-      ing.rawName.toLowerCase().includes(allergenLower) ||
-      ing.names.es.toLowerCase().includes(allergenLower) ||
-      ing.names.en.toLowerCase().includes(allergenLower)
-    );
-    if (ingMatch || allergenLower === "gluten" || allergenLower === "peanuts" || allergenLower === "cacahuetes") {
-      raw.push({
-        ruleId: `OVERRIDE_ALLERGEN:${allergenLower}@${RULES_VERSION}`,
-        label: bi(`Alergeno: ${allergen}`, `Allergen: ${allergen}`),
-        dimension: "override",
-        points: -999,
-        evidence: bi(
-          `Contiene ${allergen} al que eres alérgico: riesgo crítico.`,
-          `Contains ${allergen} you're allergic to: critical risk.`
-        ),
-        hazardKey: `allergen:${allergenLower}`,
-      });
-    }
+    const allergenLower = allergen.trim().toLowerCase();
+    if (!allergenLower) continue;
+    const terms = ALLERGEN_SYNONYMS[allergenLower] ?? [allergenLower];
+    const ingMatch = input.ingredients.find((ing) => {
+      const hay = `${ing.hazardKey ?? ""} ${ing.rawName} ${ing.names.es} ${ing.names.en}`;
+      return terms.some((t) => matchesTerm(hay, t));
+    });
+    if (ingMatch) matchedAllergens.push(allergen);
   }
 
-  // NUT_SODIUM_STRICT: hipertensión → umbral estricto sodio >200mg
+  // NUT_SODIUM_STRICT: hipertensión → mismo hazardKey que sodio base para que gane el tier más estricto (sin doble penalización).
   if (effectiveFlags.strictSodium && per100 && per100.sodium_mg !== null && per100.sodium_mg > 200) {
     const tier = per100.sodium_mg > 600 ? 3 : per100.sodium_mg > 400 ? 2 : 1;
     const points = tier === 3 ? -12 : tier === 2 ? -8 : -4;
@@ -372,11 +387,11 @@ export function evaluateScoreCore(
         `${fmt(per100.sodium_mg)} mg de sodio por 100 ${unit} (umbral estricto 200 mg por hipertensión).`,
         `${fmt(per100.sodium_mg)} mg sodium per 100 ${unit} (strict threshold 200 mg for hypertension).`
       ),
-      hazardKey: "sodium_strict",
+      hazardKey: "sodium",
     });
   }
 
-  // NUT_ADDED_SUGAR_STRICT: diabetes → umbral estricto azúcares añadidos >2.5g
+  // NUT_ADDED_SUGAR_STRICT: diabetes → mismo hazardKey que azúcar base para que gane el tier más estricto (sin doble penalización).
   if (effectiveFlags.strictAddedSugar && per100) {
     const hasAdded = per100.added_sugars_g !== null;
     const sugarValue = hasAdded ? per100.added_sugars_g : per100.total_sugars_g;
@@ -392,7 +407,7 @@ export function evaluateScoreCore(
           `${fmt(sugarValue)} g/100 ${unit} de ${hasAdded ? "azúcares añadidos" : "azúcares totales"} (umbral estricto 2.5 g por diabetes).`,
           `${fmt(sugarValue)} g/100 ${unit} ${hasAdded ? "added sugars" : "total sugars"} (strict threshold 2.5 g for diabetes).`
         ),
-        hazardKey: "added_sugar_strict",
+        hazardKey: "added_sugar",
       });
     }
   }
@@ -604,6 +619,19 @@ export function evaluateScoreCore(
       "OVERRIDE_RECALL",
       bi("Retiro activo confirmado", "Confirmed active recall"),
       bi("El producto coincide con un retiro activo verificado: el veredicto queda anulado por seguridad.", "The product matches a verified active recall: the verdict is overridden for safety."),
+      "override",
+    );
+  }
+  if (matchedAllergens.length > 0) {
+    const list = matchedAllergens.join(", ");
+    pushHardCap(
+      0,
+      `OVERRIDE_ALLERGEN:${matchedAllergens[0].toLowerCase()}`,
+      bi(`Alérgeno detectado: ${list}`, `Allergen detected: ${list}`),
+      bi(
+        `Contiene ${list}, declarado en tu perfil de alergias: riesgo crítico.`,
+        `Contains ${list}, listed in your allergy profile: critical risk.`,
+      ),
       "override",
     );
   }

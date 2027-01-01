@@ -48,7 +48,7 @@ function delay(ms: number): Promise<void> {
 }
 
 /* ------------------------------------------------------------------ */
-/*  CachǸ de extracciones por hash de imagen (fotos repetidas)         */
+/*  Caché de extracciones por hash de imagen (fotos repetidas)         */
 /* ------------------------------------------------------------------ */
 
 const EXTRACTION_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -70,11 +70,14 @@ function pruneCache(now: number) {
   }
 }
 
-async function extractWithCache(img: ScanImagePayload): Promise<{ value: VisualExtraction; cached: boolean }> {
+async function extractWithCache(
+  img: ScanImagePayload,
+  signal?: AbortSignal,
+): Promise<{ value: VisualExtraction; cached: boolean }> {
   const key = imageKey(img);
   const hit = extractionCache.get(key);
   if (hit && Date.now() - hit.at < EXTRACTION_CACHE_TTL_MS) return { value: hit.value, cached: true };
-  const value = await extractLabel({ base64: img.base64, mimeType: img.mimeType });
+  const value = await extractLabel({ base64: img.base64, mimeType: img.mimeType }, signal);
   extractionCache.set(key, { at: Date.now(), value });
   pruneCache(Date.now());
   return { value, cached: false };
@@ -105,7 +108,7 @@ function validateResult(result: { es: unknown; en: unknown }): { es: ScanResult;
 
 async function runDemo(body: ScanRequest, emit: EmitFn, isAborted: () => boolean, t0: number): Promise<void> {
   const fixture = DEMO_BY_ID.get(body.demoId ?? "");
-  if (!fixture) throw new PipelineError("DEMO_NOT_FOUND", `Muestra demo desconocida: ${body.demoId ?? "(vac��o)"}`, false);
+  if (!fixture) throw new PipelineError("DEMO_NOT_FOUND", `Muestra demo desconocida: ${body.demoId ?? "(vacío)"}`, false);
 
   const wait = async (ms: number) => {
     await delay(ms);
@@ -179,7 +182,7 @@ async function runDemo(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
       },
       warnings: [
         {
-          es: "Modo demo: producto y radar de ejemplo. No es un anǭlisis de un producto real.",
+          es: "Modo demo: producto y radar de ejemplo. No es un análisis de un producto real.",
           en: "Demo mode: sample product and radar. This is not an analysis of a real product.",
         },
       ],
@@ -191,7 +194,7 @@ async function runDemo(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
         fdaMatchLevel: "none",
       },
       profile: {
-        applied: false,
+        applied: built.evaluation.profileApplied,
         baseScore: built.es.deterministic_verdict.base_score_0_to_100 ?? built.es.deterministic_verdict.score_0_to_100,
         finalScore: built.es.deterministic_verdict.score_0_to_100,
       },
@@ -212,19 +215,32 @@ function barcodeFromExtractions(exs: VisualExtraction[]): string | null {
   return null;
 }
 
-async function runLive(body: ScanRequest, emit: EmitFn, isAborted: () => boolean, t0: number): Promise<void> {
+async function runLive(
+  body: ScanRequest,
+  emit: EmitFn,
+  isAborted: () => boolean,
+  t0: number,
+  signal?: AbortSignal,
+): Promise<void> {
   const env = getEnv();
+  if (env.forceDemo) {
+    throw new PipelineError(
+      "DEMO_ONLY",
+      "El servidor está configurado en modo demo (FORCE_DEMO=1).",
+      false,
+    );
+  }
   const provider = env.visionProvider;
   if (!provider) {
     throw new PipelineError(
       "VISION_NOT_CONFIGURED",
-      "No hay proveedor de visi��n configurado. Define OPENAI_API_KEY o GEMINI_API_KEY en .env.local y reinicia el servidor.",
+      "No hay proveedor de visión configurado. Define OPENAI_API_KEY o GEMINI_API_KEY en .env.local y reinicia el servidor.",
       false,
     );
   }
   const images = body.images ?? [];
-  if (images.length === 0) throw new PipelineError("NO_IMAGE", "La petici��n no incluye ninguna imagen.", false);
-  if (images.length > 4) throw new PipelineError("TOO_MANY_IMAGES", "Mǭximo 4 imǭgenes por anǭlisis.", false);
+  if (images.length === 0) throw new PipelineError("NO_IMAGE", "La petición no incluye ninguna imagen.", false);
+  if (images.length > 4) throw new PipelineError("TOO_MANY_IMAGES", "Máximo 4 imágenes por análisis.", false);
 
   const hint = (body.barcodeHint ?? "").replace(/\D/g, "");
   const barcodeHint = /^\d{8,14}$/.test(hint) ? hint : null;
@@ -232,7 +248,7 @@ async function runLive(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
 
   stage(emit, "decode", "active", `${provider}:${model}`);
 
-  // Lookup OFF en paralelo con visi��n si ya tenemos pista de c��digo de barras.
+  // Lookup OFF en paralelo con visión si ya tenemos pista de código de barras.
   let offPromise: Promise<OffLookup> | null = barcodeHint
     ? fetchOffProduct(barcodeHint, env.timeouts.lookup, env.offUserAgent, {
         baseUrl: env.offBaseUrl,
@@ -243,13 +259,13 @@ async function runLive(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
 
   let extractions: VisualExtraction[];
   try {
-    const results = await Promise.all(images.map((img) => extractWithCache(img)));
+    const results = await Promise.all(images.map((img) => extractWithCache(img, signal)));
     extractions = results.map((r) => r.value);
   } catch (err) {
     if (err instanceof VisionError) throw new PipelineError(err.code, err.message, err.retryable);
     throw new PipelineError(
       "VISION_UNKNOWN",
-      err instanceof Error ? err.message : "Error desconocido durante la extracci��n visual.",
+      err instanceof Error ? err.message : "Error desconocido durante la extracción visual.",
       true,
     );
   }
@@ -390,16 +406,15 @@ async function runLive(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
   const hasTraceabilityData = hasVisibleLotCode || hasVisiblePlantCode || trace?.lot_code || trace?.plant_code;
 
   if (hasActiveRecall && !hasTraceabilityData && !merged.blockingMissing.includes("identity")) {
-    // Emitir request_photo ESPEC�?FICO para lote/planta
+    // Emitir request_photo específico para lote/planta (sin bloquear el resultado provisional)
     const req: RequestPhotoEvent = {
       angle: "back_of_pack",
-      reason: "Se detect�� un recall activo para este producto. Necesitamos ver el c��digo de lote/fecha de envasado para confirmar si tu unidad estǭ afectada.",
-      blocking: ["identity"],
+      reason: "Se detectó un recall activo para este producto. Necesitamos ver el código de lote/fecha de envasado para confirmar si tu unidad está afectada.",
+      blocking: ["traceability"],
       traceabilityReason: "lot_code",
     };
     emit("request_photo", req);
     if (isAborted()) return;
-    // El cliente volverǭ a llamar /api/scan con la nueva foto + las anteriores
   }
 
   const webConfigured = Boolean(env.radarProvider);
@@ -418,29 +433,29 @@ async function runLive(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
   const notes: { es: string; en: string }[] = [];
   if (!webConfigured) {
     notes.push({
-      es: "La bǧsqueda web del Radar no tiene proveedor de IA configurado; se muestran el glosario, openFDA y el respaldo de noticias RSS.",
+      es: "La búsqueda web del Radar no tiene proveedor de IA configurado; se muestran el glosario, openFDA y el respaldo de noticias RSS.",
       en: "The Radar web search has no AI provider configured; lexicon, openFDA and the RSS news fallback are shown.",
     });
   } else if (!webOk) {
     notes.push({
-      es: "La bǧsqueda web del Radar fall�� o agot�� el tiempo; se muestran las fuentes oficiales disponibles.",
+      es: "La búsqueda web del Radar falló o agotó el tiempo; se muestran las fuentes oficiales disponibles.",
       en: "The Radar web search failed or timed out; available official sources are shown.",
     });
   } else if (webOutcome.error === "radar_no_citations") {
     notes.push({
-      es: "La bǧsqueda web no devolvi�� citas verificables; no se incluyeron hallazgos web.",
+      es: "La búsqueda web no devolvió citas verificables; no se incluyeron hallazgos web.",
       en: "The web search returned no verifiable citations; no web findings were included.",
     });
   }
   if (webOk && webOutcome.dropped > 0) {
     notes.push({
-      es: `Se descartaron ${webOutcome.dropped} hallazgo(s) web cuya URL no estaba respaldada por una cita de la bǧsqueda.`,
+      es: `Se descartaron ${webOutcome.dropped} hallazgo(s) web cuya URL no estaba respaldada por una cita de la búsqueda.`,
       en: `${webOutcome.dropped} web finding(s) were dropped because their URL was not backed by a search citation.`,
     });
   }
   if (webOk && webOutcome.source === "news_rss") {
     notes.push({
-      es: "La bǧsqueda web con grounding de IA no estǭ disponible en el plan actual; el Radar web us�� titulares RSS pǧblicos (Bing News) verificados por URL y fecha.",
+      es: "La búsqueda web con grounding de IA no está disponible en el plan actual; el Radar web usó titulares RSS públicos (Bing News) verificados por URL y fecha.",
       en: "AI-grounded web search is not available on the current plan; the web Radar used public RSS headlines (Bing News) verified by URL and date.",
     });
   }
@@ -483,7 +498,7 @@ async function runLive(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
   const warnings: { es: string; en: string }[] = [];
   if (mergedEx.scan_quality.confidence === "low") {
     warnings.push({
-      es: "La calidad de la foto se marc�� como baja. Revisa los datos extra��dos o repite la captura con mejor luz.",
+      es: "La calidad de la foto se marcó como baja. Revisa los datos extraídos o repite la captura con mejor luz.",
       en: "Photo quality was marked as low. Review the extracted data or retake the capture with better light.",
     });
   }
@@ -515,7 +530,7 @@ async function runLive(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
         fdaMatchLevel,
       },
       profile: {
-        applied: false,
+        applied: built.evaluation.profileApplied,
         baseScore: built.es.deterministic_verdict.base_score_0_to_100 ?? built.es.deterministic_verdict.score_0_to_100,
         finalScore: built.es.deterministic_verdict.score_0_to_100,
       },
@@ -528,12 +543,17 @@ async function runLive(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
 /*  Entry point                                                        */
 /* ------------------------------------------------------------------ */
 
-export async function runScanPipeline(body: ScanRequest, emit: EmitFn, isAborted: () => boolean): Promise<void> {
+export async function runScanPipeline(
+  body: ScanRequest,
+  emit: EmitFn,
+  isAborted: () => boolean,
+  signal?: AbortSignal,
+): Promise<void> {
   const t0 = Date.now();
   if (body.mode === "demo") {
     await runDemo(body, emit, isAborted, t0);
   } else {
-    await runLive(body, emit, isAborted, t0);
+    await runLive(body, emit, isAborted, t0, signal);
   }
 }
 

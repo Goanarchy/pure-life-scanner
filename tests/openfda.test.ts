@@ -68,4 +68,26 @@ describe("openFDA: api_key opcional", () => {
     expect(calledUrl).toContain("product_description%3Acereal");
     expect(calledUrl).not.toContain("api_key");
   });
+
+  it("no genera falso positivo cuando el producto tiene un solo token genérico sin marca", async () => {
+    const record = {
+      recall_number: "F-9999-2026",
+      recalling_firm: "Other Brand",
+      product_description: "Organic Yogurt Strawberry",
+      reason_for_recall: "foreign matter",
+      classification: "Class II",
+      status: "Ongoing",
+      report_date: "20261201",
+      code_info: "LOT 555",
+      distribution_pattern: "National",
+    };
+    globalThis.fetch = vi.fn(async () => Response.json({ results: [record] })) as unknown as typeof fetch;
+
+    const res = await fetchOpenFdaRecalls(
+      { brand: "MiMarcaUnica", name: "Yogurt", barcodes: [], lots: [], plantCodes: [], packDates: [], bestByDates: [] },
+      1000,
+    );
+    expect(res.ok).toBe(true);
+    expect(res.items).toEqual([]);
+  });
 });
