@@ -1,12 +1,22 @@
 /**
- * Motor global de recetas multi-fuente (keyless, alta variedad mundial):
- * 1. TheMealDB API (25+ países, fotos HD reales, ingredientes, pasos, YouTube).
- * 2. Wikipedia REST Summary API (historia, cultura y background del plato).
- * 3. Banco curado internacional de respaldo (si el carrito tiene pocos ingredientes
- *    o una fuente externa falla).
+ * Motor global de recetas multi-fuente (keyless, gran base de datos y variedad):
+ * 1. TheMealDB API (28 países, filtros por ingrediente + área + categoría + aleatorio).
+ * 2. DummyJSON Recipes API (50+ recetas globales estructuradas con calorías, rating y tiempo real).
+ * 3. Wikipedia REST Summary API (historia, cultura y background del plato).
+ * 4. Formatter engine (`formatter.ts`) para formato limpio y probabilidad transparente.
  */
 
 import { evaluateIngredientMatch, extractCartIngredients } from "./ingredientsMap";
+import {
+  cleanTitle,
+  computeRecipeProbability,
+  dedupeIngredients,
+  formatSteps,
+  normalizeHttpsImage,
+  trimBackground,
+} from "./formatter";
+
+export type RecipeFilter = "all" | "fast" | "easy" | "vegetarian" | "match";
 
 export interface RecipeProfile {
   id: string;
@@ -17,8 +27,12 @@ export interface RecipeProfile {
   imageUrl: string;
   background: string;
   prepTime: string;
+  prepMinutes: number;
   servings: string;
   difficulty: "Fácil" | "Media" | "Avanzada";
+  caloriesPerServing: number | null;
+  rating: number | null;
+  isVegetarian: boolean;
   sourceName: string;
   sourceUrl: string | null;
   videoUrl: string | null;
@@ -26,30 +40,40 @@ export interface RecipeProfile {
   missingToShow: { name: string; measure: string }[]; // SOLO poblado si ≤15%
   showMissingRuleApplied: boolean;
   matchPct: number;
+  probabilityPct: number;
   instructions: string[];
   tags: string[];
 }
 
 const COUNTRY_FLAGS: Record<string, string> = {
   American: "🇺🇸",
+  Asian: "🌏",
+  Brazilian: "🇧🇷",
   British: "🇬🇧",
   Canadian: "🇨🇦",
   Chinese: "🇨🇳",
+  Colombian: "🇨🇴",
   Croatian: "🇭🇷",
   Dutch: "🇳🇱",
   Egyptian: "🇪🇬",
   Filipino: "🇵🇭",
   French: "🇫🇷",
   Greek: "🇬🇷",
+  Hawaiian: "🇺🇸",
   Indian: "🇮🇳",
   Irish: "🇮🇪",
   Italian: "🇮🇹",
   Jamaican: "🇯🇲",
   Japanese: "🇯🇵",
   Kenyan: "🇰🇪",
+  Korean: "🇰🇷",
+  Lebanese: "🇱🇧",
   Malaysian: "🇲🇾",
+  Mediterranean: "🌊",
   Mexican: "🇲🇽",
   Moroccan: "🇲🇦",
+  Pakistani: "🇵🇰",
+  Peruvian: "🇵🇪",
   Polish: "🇵🇱",
   Portuguese: "🇵🇹",
   Russian: "🇷🇺",
@@ -59,32 +83,38 @@ const COUNTRY_FLAGS: Record<string, string> = {
   Turkish: "🇹🇷",
   Ukrainian: "🇺🇦",
   Vietnamese: "🇻🇳",
-  Colombian: "🇨🇴",
-  Peruvian: "🇵🇪",
-  Lebanese: "🇱🇧",
   International: "🌎",
 };
 
 const COUNTRY_ES: Record<string, string> = {
   American: "Estados Unidos",
+  Asian: "Asia",
+  Brazilian: "Brasil",
   British: "Reino Unido",
   Canadian: "Canadá",
   Chinese: "China",
+  Colombian: "Colombia",
   Croatian: "Croacia",
   Dutch: "Países Bajos",
   Egyptian: "Egipto",
   Filipino: "Filipinas",
   French: "Francia",
   Greek: "Grecia",
+  Hawaiian: "Hawái",
   Indian: "India",
   Irish: "Irlanda",
   Italian: "Italia",
   Jamaican: "Jamaica",
   Japanese: "Japón",
   Kenyan: "Kenia",
+  Korean: "Corea",
+  Lebanese: "Líbano",
   Malaysian: "Malasia",
+  Mediterranean: "Mediterránea",
   Mexican: "México",
   Moroccan: "Marruecos",
+  Pakistani: "Pakistán",
+  Peruvian: "Perú",
   Polish: "Polonia",
   Portuguese: "Portugal",
   Russian: "Rusia",
@@ -94,13 +124,10 @@ const COUNTRY_ES: Record<string, string> = {
   Turkish: "Turquía",
   Ukrainian: "Ucrania",
   Vietnamese: "Vietnam",
-  Colombian: "Colombia",
-  Peruvian: "Perú",
-  Lebanese: "Líbano",
   International: "Internacional",
 };
 
-const FALLBACK_AREAS = [
+const ALL_AREAS = [
   "Japanese",
   "Italian",
   "Mexican",
@@ -112,7 +139,15 @@ const FALLBACK_AREAS = [
   "French",
   "Turkish",
   "Vietnamese",
+  "Chinese",
+  "Egyptian",
+  "Jamaican",
+  "Portuguese",
+  "Polish",
+  "Canadian",
+  "American",
   "British",
+  "Malaysian",
 ];
 
 interface MealDbRaw {
@@ -128,14 +163,51 @@ interface MealDbRaw {
   [key: string]: unknown;
 }
 
+interface DummyRecipeRaw {
+  id: number;
+  name: string;
+  ingredients?: string[];
+  instructions?: string[];
+  prepTimeMinutes?: number;
+  cookTimeMinutes?: number;
+  servings?: number;
+  difficulty?: string;
+  cuisine?: string;
+  caloriesPerServing?: number;
+  tags?: string[];
+  image?: string;
+  rating?: number;
+  mealType?: string[];
+}
+
+interface RawCandidate {
+  id: string;
+  title: string;
+  area: string;
+  category: string;
+  imageUrl: string;
+  rawIngredients: { name: string; measure: string }[];
+  rawInstructions: string | string[];
+  prepMinutes: number;
+  servings: string;
+  caloriesPerServing: number | null;
+  rating: number | null;
+  sourceName: string;
+  sourceUrl: string | null;
+  videoUrl: string | null;
+  tags: string[];
+  isVegetarian: boolean;
+}
+
 const mealCache = new Map<string, { at: number; meal: MealDbRaw }>();
+const dummyCache: { at: number; items: DummyRecipeRaw[] } = { at: 0, items: [] };
 const wikiCache = new Map<string, { at: number; text: string | null }>();
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 async function fetchJson<T>(url: string, timeoutMs = 4200): Promise<T | null> {
   try {
     const res = await fetch(url, {
-      headers: { Accept: "application/json", "User-Agent": "PureLifeScanner/2.1" },
+      headers: { Accept: "application/json", "User-Agent": "PureLifeScanner/2.2" },
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
@@ -145,6 +217,22 @@ async function fetchJson<T>(url: string, timeoutMs = 4200): Promise<T | null> {
   }
 }
 
+async function fetchDummyCatalog(): Promise<DummyRecipeRaw[]> {
+  if (dummyCache.items.length > 0 && Date.now() - dummyCache.at < CACHE_TTL_MS) {
+    return dummyCache.items;
+  }
+  const data = await fetchJson<{ recipes?: DummyRecipeRaw[] }>(
+    "https://dummyjson.com/recipes?limit=50",
+    4000,
+  );
+  const items = Array.isArray(data?.recipes) ? data!.recipes! : [];
+  if (items.length > 0) {
+    dummyCache.at = Date.now();
+    dummyCache.items = items;
+  }
+  return items;
+}
+
 async function fetchWikiBackground(title: string, area: string, lang: "es" | "en"): Promise<string> {
   const key = `${lang}:${title.toLowerCase()}`;
   const hit = wikiCache.get(key);
@@ -152,35 +240,30 @@ async function fetchWikiBackground(title: string, area: string, lang: "es" | "en
     if (hit.text) return hit.text;
   } else {
     const host = lang === "es" ? "es.wikipedia.org" : "en.wikipedia.org";
-    const enData = await fetchJson<{ extract?: string; type?: string }>(
+    const data = await fetchJson<{ extract?: string; type?: string }>(
       `https://${host}/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/\s+/g, "_"))}`,
-      2600,
+      2200,
     );
-    const txt =
-      enData?.type === "standard" && typeof enData.extract === "string" && enData.extract.length > 40
-        ? enData.extract.slice(0, 340).trim()
-        : null;
-    wikiCache.set(key, { at: Date.now(), text: txt });
-    if (txt) return txt;
-    // Fallback al resumen de Wikipedia en inglés si ES no tuvo página exacta
+    const trimmed = data?.type === "standard" ? trimBackground(data.extract, 310) : null;
+    wikiCache.set(key, { at: Date.now(), text: trimmed });
+    if (trimmed) return trimmed;
     if (lang === "es") {
-      const enFallback = await fetchJson<{ extract?: string; type?: string }>(
+      const en = await fetchJson<{ extract?: string; type?: string }>(
         `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/\s+/g, "_"))}`,
-        2400,
+        2200,
       );
-      if (enFallback?.type === "standard" && typeof enFallback.extract === "string" && enFallback.extract.length > 40) {
-        return enFallback.extract.slice(0, 340).trim();
-      }
+      const enTrimmed = en?.type === "standard" ? trimBackground(en.extract, 310) : null;
+      if (enTrimmed) return enTrimmed;
     }
   }
 
   const countryLabel = lang === "es" ? (COUNTRY_ES[area] ?? area) : area;
   return lang === "es"
-    ? `Plato tradicional de la gastronomía de ${countryLabel}, seleccionado para aprovechar ingredientes clave con equilibrio de sabor y textura.`
-    : `Traditional dish from ${countryLabel} cuisine, selected to showcase key ingredients with balanced flavor and texture.`;
+    ? `Receta representativa de la cocina de ${countryLabel}, elegida por su equilibrio de aromas, técnica casera y aprovechamiento de ingredientes.`
+    : `Signature dish from ${countryLabel} cuisine, selected for balanced flavors, approachable home technique, and smart ingredient use.`;
 }
 
-function parseMealIngredients(meal: MealDbRaw): { name: string; measure: string }[] {
+function parseMealDbIngredients(meal: MealDbRaw): { name: string; measure: string }[] {
   const list: { name: string; measure: string }[] = [];
   for (let i = 1; i <= 20; i++) {
     const rawName = meal[`strIngredient${i}`];
@@ -188,25 +271,24 @@ function parseMealIngredients(meal: MealDbRaw): { name: string; measure: string 
     if (typeof rawName !== "string") continue;
     const name = rawName.trim();
     if (!name) continue;
-    const measure = typeof rawMeasure === "string" ? rawMeasure.trim() : "";
-    list.push({ name, measure });
+    list.push({ name, measure: typeof rawMeasure === "string" ? rawMeasure.trim() : "" });
   }
   return list;
 }
 
-function splitInstructions(raw: string | undefined): string[] {
-  if (!raw) return [];
-  const cleaned = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
-  const byLines = cleaned
-    .split(/\n+/)
-    .map((s) => s.replace(/^\d+[\.\)]\s*/, "").trim())
-    .filter((s) => s.length >= 12);
-  if (byLines.length >= 2) return byLines.slice(0, 12);
-  return cleaned
-    .split(/(?<=\.)\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 12)
-    .slice(0, 12);
+function splitDummyIngredient(line: string): { name: string; measure: string } {
+  const m = line.match(/^(\d[\d\s\/.,]*(?:cups?|tbsp|tsp|oz|lbs?|g|kg|ml|cloves?|slices?|cans?|pinch|medium|large|small)?)\s+(.+)$/i);
+  if (m) return { measure: m[1].trim(), name: m[2].trim() };
+  return { measure: "", name: line.trim() };
+}
+
+function isVegCategoryOrTags(category: string, tags: string[], ings: { name: string }[]): boolean {
+  const c = `${category} ${tags.join(" ")}`.toLowerCase();
+  if (/\b(vegetarian|vegan|salad|pasta|side|breakfast|dessert)\b/.test(c)) {
+    const hasMeat = ings.some((i) => /\b(chicken|beef|pork|bacon|ham|sausage|turkey|lamb|shrimp|salmon|fish|tuna)\b/i.test(i.name));
+    if (!hasMeat) return true;
+  }
+  return false;
 }
 
 async function lookupMeal(id: string): Promise<MealDbRaw | null> {
@@ -220,101 +302,180 @@ async function lookupMeal(id: string): Promise<MealDbRaw | null> {
   return meal;
 }
 
-/** Banco curado global de respaldo con fotos reales de TheMealDB. */
-const CURATED_IDS = [
-  "52772", // Teriyaki Chicken Casserole (Japanese)
-  "52819", // Cajun spiced fish tacos (Mexican)
-  "52977", // Corba (Turkish)
-  "52785", // Dal fry (Indian)
-  "52795", // Chicken Handi (Indian)
-  "52959", // Baked salmon with fennel & tomatoes (British)
-  "52844", // Lasagne (Italian)
-  "52940", // Brown Stew Chicken (Jamaican)
-  "52874", // Beef and Mustard Pie (British)
-  "52931", // Sugar Pie (Canadian)
-  "52807", // Baingan Bharta (Indian)
-  "52915", // French Omelette (French)
-  "52855", // Banana Pancakes (American)
-  "52904", // Beef Bourguignon (French)
-  "52978", // Kumpir (Turkish)
-  "52928", // BeaverTails (Canadian)
+const CURATED_MEALDB_IDS = [
+  "52772", "52819", "52977", "52785", "52795", "52959", "52844", "52940",
+  "52874", "52931", "52807", "52915", "52855", "52904", "52978", "52928",
+  "52802", "52804", "52832", "52948", "52963", "53013", "53026", "53049",
 ];
 
 export async function findGlobalRecipes(opts: {
   cartTitles: string[];
   excludeIds?: string[];
+  filter?: RecipeFilter;
   limit?: number;
   lang: "es" | "en";
-}): Promise<{ recipes: RecipeProfile[]; cartIngredients: string[]; sourceCount: number }> {
-  const { cartTitles, excludeIds = [], limit = 4, lang } = opts;
+}): Promise<{
+  recipes: RecipeProfile[];
+  cartIngredients: string[];
+  totalPoolSize: number;
+  sourcesUsed: string[];
+}> {
+  const { cartTitles, excludeIds = [], filter = "all", limit = 6, lang } = opts;
   const excluded = new Set(excludeIds);
   const cartIngredients = extractCartIngredients(cartTitles);
-  const candidateIds = new Set<string>();
+  const mealIds = new Set<string>();
+  const sourcesUsed = new Set<string>();
 
-  // 1. Buscar por ingredientes detectados del carrito (hasta 3 en paralelo)
+  // 1. DummyJSON (50+ recetas globales estructuradas con calorías/rating/tiempo)
+  const dummyPromise = fetchDummyCatalog();
+
+  // 2. TheMealDB por ingredientes del carrito (hasta 3 en paralelo)
   const searchIngs = cartIngredients.slice(0, 3);
-  await Promise.all(
-    searchIngs.map(async (ing) => {
-      const data = await fetchJson<{ meals?: { idMeal: string }[] | null }>(
-        `https://www.themealdb.com/api/json/v1/1/filter.php?i=${encodeURIComponent(ing)}`,
-      );
-      const list = Array.isArray(data?.meals) ? data!.meals! : [];
-      for (const m of list.slice(0, 8)) {
-        if (!excluded.has(m.idMeal)) candidateIds.add(m.idMeal);
-      }
-    }),
-  );
-
-  // 2. Diversificar por países para no repetir ni quedarnos cortos
-  const rotatedAreas = [...FALLBACK_AREAS].sort(() => Math.random() - 0.5).slice(0, 2);
-  if (candidateIds.size < 10) {
-    await Promise.all(
-      rotatedAreas.map(async (area) => {
-        const data = await fetchJson<{ meals?: { idMeal: string }[] | null }>(
-          `https://www.themealdb.com/api/json/v1/1/filter.php?a=${encodeURIComponent(area)}`,
-        );
-        const list = Array.isArray(data?.meals) ? data!.meals! : [];
-        for (const m of list.slice(0, 6)) {
-          if (!excluded.has(m.idMeal)) candidateIds.add(m.idMeal);
-        }
-      }),
+  const ingQueries = searchIngs.map(async (ing) => {
+    const data = await fetchJson<{ meals?: { idMeal: string }[] | null }>(
+      `https://www.themealdb.com/api/json/v1/1/filter.php?i=${encodeURIComponent(ing)}`,
     );
+    const list = Array.isArray(data?.meals) ? data!.meals! : [];
+    for (const m of list.slice(0, 10)) mealIds.add(m.idMeal);
+  });
+
+  // 3. TheMealDB por países aleatorios para variedad real mundial
+  const rotatedAreas = [...ALL_AREAS].sort(() => Math.random() - 0.5).slice(0, 3);
+  const areaQueries = rotatedAreas.map(async (area) => {
+    const data = await fetchJson<{ meals?: { idMeal: string }[] | null }>(
+      `https://www.themealdb.com/api/json/v1/1/filter.php?a=${encodeURIComponent(area)}`,
+    );
+    const list = Array.isArray(data?.meals) ? data!.meals! : [];
+    for (const m of list.slice(0, 6)) mealIds.add(m.idMeal);
+  });
+
+  // 4. Si el filtro es vegetarian, agrega catálogo vegetariano oficial
+  const vegPromise =
+    filter === "vegetarian"
+      ? fetchJson<{ meals?: { idMeal: string }[] | null }>(
+          "https://www.themealdb.com/api/json/v1/1/filter.php?c=Vegetarian",
+        ).then((d) => {
+          for (const m of (d?.meals ?? []).slice(0, 14)) mealIds.add(m.idMeal);
+        })
+      : Promise.resolve();
+
+  const [dummyList] = await Promise.all([dummyPromise, ...ingQueries, ...areaQueries, vegPromise]);
+
+  for (const cid of CURATED_MEALDB_IDS) mealIds.add(cid);
+
+  // Construir pool combinado y normalizado
+  const candidates: RawCandidate[] = [];
+
+  if (dummyList.length > 0) {
+    sourcesUsed.add("DummyJSON");
+    for (const d of dummyList) {
+      const img = normalizeHttpsImage(d.image);
+      if (!img) continue;
+      const rawIngs = (d.ingredients ?? []).map(splitDummyIngredient);
+      const tags = [...(d.tags ?? []), ...(d.mealType ?? [])].slice(0, 5);
+      const prepMinutes = (d.prepTimeMinutes ?? 15) + (d.cookTimeMinutes ?? 15);
+      candidates.push({
+        id: `dj-${d.id}`,
+        title: cleanTitle(d.name),
+        area: d.cuisine ?? "International",
+        category: d.mealType?.[0] ?? (lang === "es" ? "Plato principal" : "Main course"),
+        imageUrl: img,
+        rawIngredients: rawIngs,
+        rawInstructions: d.instructions ?? [],
+        prepMinutes,
+        servings: d.servings ? String(d.servings) : "2–4",
+        caloriesPerServing: typeof d.caloriesPerServing === "number" ? Math.round(d.caloriesPerServing) : null,
+        rating: typeof d.rating === "number" ? Math.round(d.rating * 10) / 10 : null,
+        sourceName: "DummyJSON Recipes + Wikipedia",
+        sourceUrl: null,
+        videoUrl: null,
+        tags,
+        isVegetarian: isVegCategoryOrTags(d.mealType?.join(" ") ?? "", tags, rawIngs),
+      });
+    }
   }
 
-  // 3. Respaldo curado global
-  for (const cid of CURATED_IDS) {
-    if (!excluded.has(cid)) candidateIds.add(cid);
-  }
-
-  // Mezclar ligeramente manteniendo prioridad en candidatos reales del carrito
-  const idsPool = [...candidateIds].slice(0, 14);
-  const details = (await Promise.all(idsPool.map((id) => lookupMeal(id)))).filter(
+  // Cargar detalles de un subconjunto fresco de TheMealDB
+  const freshMealIds = [...mealIds].filter((id) => !excluded.has(id)).slice(0, 14);
+  const mealDetails = (await Promise.all(freshMealIds.map((id) => lookupMeal(id)))).filter(
     (m): m is MealDbRaw => Boolean(m && m.strMeal && m.strMealThumb),
   );
+  if (mealDetails.length > 0) sourcesUsed.add("TheMealDB");
 
-  // Evaluar coincidencia + regla ≤15%
-  const scored = details.map((meal) => {
-    const rawIngs = parseMealIngredients(meal);
-    const evalMatch = evaluateIngredientMatch(rawIngs, cartIngredients);
-    return { meal, rawIngs, evalMatch };
+  for (const meal of mealDetails) {
+    const img = normalizeHttpsImage(meal.strMealThumb);
+    if (!img) continue;
+    const rawIngs = parseMealDbIngredients(meal);
+    const tags = (meal.strTags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+    const isVeg = isVegCategoryOrTags(meal.strCategory ?? "", tags, rawIngs);
+    const estMin = rawIngs.length <= 7 ? 20 : rawIngs.length <= 12 ? 35 : 50;
+    candidates.push({
+      id: meal.idMeal,
+      title: cleanTitle(meal.strMeal),
+      area: meal.strArea ?? "International",
+      category: meal.strCategory ?? (lang === "es" ? "Plato principal" : "Main course"),
+      imageUrl: img,
+      rawIngredients: rawIngs,
+      rawInstructions: meal.strInstructions ?? "",
+      prepMinutes: estMin,
+      servings: "2–4",
+      caloriesPerServing: null,
+      rating: null,
+      sourceName: "TheMealDB + Wikipedia",
+      sourceUrl: meal.strSource && meal.strSource.startsWith("http") ? meal.strSource : null,
+      videoUrl: meal.strYoutube && meal.strYoutube.startsWith("http") ? meal.strYoutube : null,
+      tags,
+      isVegetarian: isVeg,
+    });
+  }
+
+  const totalPoolSize = candidates.length;
+
+  // Aplicar filtro seleccionado por el usuario
+  const filtered = candidates.filter((c) => {
+    if (filter === "fast") return c.prepMinutes <= 25;
+    if (filter === "easy") return c.rawIngredients.length <= 8;
+    if (filter === "vegetarian") return c.isVegetarian;
+    return true;
   });
 
-  // Ordenar: primero los que cumplen ≤15% faltantes, luego mayor % de coincidencia
+  const workingPool = filtered.length >= 2 ? filtered : candidates;
+
+  // Evaluar compatibilidad + probabilidades
+  const scored = workingPool.map((c) => {
+    const cleanIngs = dedupeIngredients(c.rawIngredients, lang);
+    const evalMatch = evaluateIngredientMatch(cleanIngs, cartIngredients);
+    const prob = computeRecipeProbability({
+      matchPct: evalMatch.matchPct,
+      isVegetarianOrSeafood: c.isVegetarian || /seafood|fish|salmon|shrimp|tuna/i.test(c.category),
+      caloriesPerServing: c.caloriesPerServing,
+      rating: c.rating,
+      isNewCuisine: true,
+      isExcluded: excluded.has(c.id),
+    });
+    return { c, cleanIngs, evalMatch, prob };
+  });
+
+  // Ordenar: no excluidas -> cumplen ≤15% -> probabilidad descendente -> leve azar para variedad
   scored.sort((a, b) => {
-    if (a.evalMatch.showMissing !== b.evalMatch.showMissing) {
-      return a.evalMatch.showMissing ? -1 : 1;
+    const aEx = excluded.has(a.c.id) ? 1 : 0;
+    const bEx = excluded.has(b.c.id) ? 1 : 0;
+    if (aEx !== bEx) return aEx - bEx;
+    if (filter === "match" || a.evalMatch.showMissing !== b.evalMatch.showMissing) {
+      if (a.evalMatch.showMissing !== b.evalMatch.showMissing) {
+        return a.evalMatch.showMissing ? -1 : 1;
+      }
     }
-    return b.evalMatch.matchPct - a.evalMatch.matchPct || Math.random() - 0.5;
+    return b.prob.probabilityPct - a.prob.probabilityPct || Math.random() - 0.5;
   });
 
-  // Garantizar variedad de países entre las recetas devueltas
+  // Garantizar diversidad de países
   const picked: typeof scored = [];
   const usedAreas = new Set<string>();
   for (const item of scored) {
     if (picked.length >= limit) break;
-    const area = item.meal.strArea ?? "International";
-    if (!usedAreas.has(area) || scored.length <= limit) {
-      usedAreas.add(area);
+    if (!usedAreas.has(item.c.area)) {
+      usedAreas.add(item.c.area);
       picked.push(item);
     }
   }
@@ -323,44 +484,46 @@ export async function findGlobalRecipes(opts: {
     if (!picked.includes(item)) picked.push(item);
   }
 
+  sourcesUsed.add("Wikipedia");
+
   const profiles = await Promise.all(
-    picked.map(async ({ meal, rawIngs, evalMatch }): Promise<RecipeProfile> => {
-      const area = meal.strArea ?? "International";
-      const country = lang === "es" ? (COUNTRY_ES[area] ?? area) : area;
-      const background = await fetchWikiBackground(meal.strMeal, area, lang);
-      const steps = splitInstructions(meal.strInstructions);
-      const diff: RecipeProfile["difficulty"] =
-        rawIngs.length <= 7 && steps.length <= 5 ? "Fácil" : rawIngs.length <= 12 ? "Media" : "Avanzada";
+    picked.map(async ({ c, cleanIngs, evalMatch, prob }): Promise<RecipeProfile> => {
+      const country = lang === "es" ? (COUNTRY_ES[c.area] ?? c.area) : c.area;
+      const background = await fetchWikiBackground(c.title, c.area, lang);
+      const steps = formatSteps(c.rawInstructions);
+      const difficulty: RecipeProfile["difficulty"] =
+        cleanIngs.length <= 7 && steps.length <= 5 ? "Fácil" : cleanIngs.length <= 12 ? "Media" : "Avanzada";
 
       return {
-        id: meal.idMeal,
-        title: meal.strMeal,
+        id: c.id,
+        title: c.title,
         country,
-        flag: COUNTRY_FLAGS[area] ?? "🌍",
-        category: meal.strCategory ?? (lang === "es" ? "Plato principal" : "Main course"),
-        imageUrl: meal.strMealThumb!,
+        flag: COUNTRY_FLAGS[c.area] ?? "🌍",
+        category: c.category,
+        imageUrl: c.imageUrl,
         background,
-        prepTime: diff === "Fácil" ? "20 min" : diff === "Media" ? "35 min" : "55 min",
-        servings: "2–4",
-        difficulty: diff,
-        sourceName: "TheMealDB + Wikipedia",
-        sourceUrl: meal.strSource && meal.strSource.startsWith("http") ? meal.strSource : null,
-        videoUrl: meal.strYoutube && meal.strYoutube.startsWith("http") ? meal.strYoutube : null,
-        ingredients: rawIngs.map((i) => ({
+        prepTime: `${c.prepMinutes} min`,
+        prepMinutes: c.prepMinutes,
+        servings: c.servings,
+        difficulty,
+        caloriesPerServing: c.caloriesPerServing,
+        rating: c.rating,
+        isVegetarian: c.isVegetarian,
+        sourceName: c.sourceName,
+        sourceUrl: c.sourceUrl,
+        videoUrl: c.videoUrl,
+        ingredients: cleanIngs.map((i) => ({
           name: i.name,
           measure: i.measure,
-          have: evalMatch.matched.some((m) => m.name === i.name),
+          have: evalMatch.matched.some((m) => m.name.toLowerCase() === i.name.toLowerCase()),
         })),
-        // Regla estricta: SOLO mostrar lista de faltantes si son ≤ 15% del total
+        // Regla estricta: SOLO mostrar faltantes si representan ≤ 15% del total
         missingToShow: evalMatch.showMissing ? evalMatch.missing : [],
         showMissingRuleApplied: evalMatch.showMissing,
         matchPct: evalMatch.matchPct,
+        probabilityPct: prob.probabilityPct,
         instructions: steps,
-        tags: (meal.strTags ?? "")
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean)
-          .slice(0, 4),
+        tags: [...new Set(c.tags)].slice(0, 4),
       };
     }),
   );
@@ -368,6 +531,7 @@ export async function findGlobalRecipes(opts: {
   return {
     recipes: profiles,
     cartIngredients,
-    sourceCount: 2 + (profiles.length > 0 ? 1 : 0),
+    totalPoolSize,
+    sourcesUsed: [...sourcesUsed],
   };
 }

@@ -3,13 +3,14 @@ import { findGlobalRecipes } from "@/lib/recipes/engine";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 20;
+export const maxDuration = 25;
 
 const RecipeRequestSchema = z
   .object({
     cartTitles: z.array(z.string().max(180)).max(40).default([]),
-    excludeIds: z.array(z.string().max(64)).max(60).default([]),
-    limit: z.number().int().min(1).max(6).default(4),
+    excludeIds: z.array(z.string().max(64)).max(80).default([]),
+    filter: z.enum(["all", "fast", "easy", "vegetarian", "match"]).default("all"),
+    limit: z.number().int().min(1).max(8).default(5),
     lang: z.enum(["es", "en"]).default("es"),
   })
   .strict();
