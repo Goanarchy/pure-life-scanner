@@ -33,13 +33,16 @@ import { streamScan } from "@/lib/client/scanClient";
 import {
   clearHistory,
   deleteHistory,
+  findDuplicateHistory,
   getProfile,
   listHistory,
+  mergeHistoryRecord,
   newHistoryId,
   profileToRuleFlags,
   saveHistory,
   type HistoryRecord,
 } from "@/lib/client/history";
+import { normalizeProductText, sameGtin } from "@/lib/shared/gtin";
 import { isMobileLike, useOnline } from "@/lib/client/hooks";
 import { hasAnyNutrient, resultTitle } from "@/lib/client/nutritionView";
 import type { DictKey } from "@/lib/i18n/dictionary";
@@ -181,26 +184,53 @@ export default function ScannerApp() {
   /* Cart helpers */
   const lastRecordIdRef = useRef<string | null>(null);
 
+  function isSameBasketProduct(b: BasketItem, e: ResultEnvelope): boolean {
+    const newBarcode = e.result.es.product_identity.barcode;
+    if (b.barcode && newBarcode) return sameGtin(b.barcode, newBarcode);
+    return normalizeProductText(b.title) === normalizeProductText(resultTitle(e.result[lang]));
+  }
+
   function addEnvelopeToBasket(e: ResultEnvelope, thumb: string | null) {
     const item = basketItemFromResult(e.result[lang], thumb, lastRecordIdRef.current ?? undefined);
     const target = replaceTargetRef.current;
     replaceTargetRef.current = null;
+    let updatedExisting = false;
     setBasket((prev) => {
-      const next = target && prev.some((x) => x.id === target)
-        ? prev.map((x) => (x.id === target ? item : x))
-        : [item, ...prev];
+      let next: BasketItem[];
+      if (target && prev.some((x) => x.id === target)) {
+        next = prev.map((x) => (x.id === target ? item : x));
+      } else {
+        const dupIdx = prev.findIndex((x) => isSameBasketProduct(x, e));
+        if (dupIdx >= 0) {
+          updatedExisting = true;
+          const old = prev[dupIdx];
+          const merged: BasketItem = {
+            ...item,
+            id: old.id,
+            thumb: item.thumb ?? old.thumb,
+            recordId: item.recordId ?? old.recordId,
+          };
+          next = prev.map((x, i) => (i === dupIdx ? merged : x));
+        } else {
+          next = [item, ...prev];
+        }
+      }
       saveBasket(next);
       recordTripToday(next);
       return next;
     });
-    showToast(lang === "es" ? "Añadido al carrito" : "Added to cart");
+    showToast(
+      updatedExisting
+        ? (lang === "es" ? "Producto actualizado en el carrito" : "Updated item in cart")
+        : (lang === "es" ? "Añadido al carrito" : "Added to cart"),
+    );
   }
 
   function openBasketItem(item: BasketItem) {
     const match =
       (item.recordId ? history.find((h) => h.id === item.recordId) : undefined) ??
-      (item.barcode ? history.find((h) => h.result.es.product_identity.barcode === item.barcode) : undefined) ??
-      history.find((h) => resultTitle(h.result[lang]) === item.title);
+      (item.barcode ? history.find((h) => sameGtin(h.result.es.product_identity.barcode, item.barcode)) : undefined) ??
+      history.find((h) => normalizeProductText(resultTitle(h.result[lang])) === normalizeProductText(item.title));
     if (match) {
       openRecord(match);
     } else if (item.barcode) {
@@ -248,19 +278,25 @@ export default function ScannerApp() {
     };
   }, []);
 
-  /* History */
+  /* History (con deduplicación por GTIN canónico / marca+nombre) */
   async function persist(env: ResultEnvelope, thumb: string | null) {
-    const id = newHistoryId();
-    lastRecordIdRef.current = id;
-    const rec: HistoryRecord = {
-      id,
-      savedAt: Date.now(),
-      thumb,
-      result: env.result,
-      meta: env.meta,
-    };
+    const current = await listHistory();
+    const dup = findDuplicateHistory(current, env);
+    const rec: HistoryRecord = dup
+      ? mergeHistoryRecord(dup, env, thumb)
+      : {
+          id: newHistoryId(),
+          savedAt: Date.now(),
+          thumb,
+          result: env.result,
+          meta: env.meta,
+        };
+    lastRecordIdRef.current = rec.id;
     await saveHistory(rec);
     setHistory(await listHistory());
+    if (dup && !env.meta.demo) {
+      showToast(lang === "es" ? "Producto actualizado en tu historial" : "Updated existing product in history");
+    }
   }
 
   function openRecord(rec: HistoryRecord) {
@@ -308,6 +344,7 @@ export default function ScannerApp() {
         return;
       }
       const env = data as ResultEnvelope;
+      resetPhotos();
       barcodeRef.current = barcode;
       setEnvelope(env);
       setNeedPhoto(deriveNeedPhoto(null, env.result.es));
@@ -472,7 +509,7 @@ export default function ScannerApp() {
     preparingRef.current = true;
     setPreparing(true);
     try {
-      const append = opts.append && photosRef.current.length > 0;
+      const append = opts.append && (photosRef.current.length > 0 || Boolean(barcodeRef.current));
       const room = MAX_PHOTOS - (append ? photosRef.current.length : 0);
       if (room <= 0) {
         showNotice("notice.maxPhotos");
@@ -523,15 +560,19 @@ export default function ScannerApp() {
       showNotice("error.IMAGE_DECODE");
       throw err;
     }
-    if (code) barcodeRef.current = code;
     closeCamera();
 
-    if (mode === "append" && photosRef.current.length > 0) {
-      const all = [...photosRef.current, prepared];
+    if (mode === "append") {
+      // Preserva el código de barras previo incluso cuando el resultado vino de
+      // /api/barcode (photosRef vacío) para no dividir el producto en dos registros.
+      const keptBarcode = code ?? barcodeRef.current;
+      if (keptBarcode) barcodeRef.current = keptBarcode;
+      const all = photosRef.current.length > 0 ? [...photosRef.current, prepared] : [prepared];
       photosRef.current = all;
-      void runLive(all, code ?? barcodeRef.current, true);
+      void runLive(all, keptBarcode, true);
     } else {
       resetPhotos();
+      if (code) barcodeRef.current = code;
       photosRef.current = [prepared];
       setEnvelope(null);
       setNeedPhoto(null);
@@ -608,13 +649,7 @@ export default function ScannerApp() {
   const busy = Boolean(scanning) || preparing;
   const headerStatus: "live" | "demo" | "offline" = !online ? "offline" : health?.aiConfigured ? "live" : "demo";
   const inCart = Boolean(
-    envelope &&
-      basket.some(
-        (b) =>
-          (envelope.result.es.product_identity.barcode &&
-            b.barcode === envelope.result.es.product_identity.barcode) ||
-          b.title === resultTitle(envelope.result[lang]),
-      ),
+    envelope && basket.some((b) => isSameBasketProduct(b, envelope)),
   );
 
   return (

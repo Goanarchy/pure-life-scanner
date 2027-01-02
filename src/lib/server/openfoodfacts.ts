@@ -383,13 +383,14 @@ export class OpenFoodFactsClient {
         let brandMatched = false;
         if (qBrand && cBrand) {
           if (qBrand === cBrand || cBrand.includes(qBrand) || qBrand.includes(cBrand)) { score += 4; brandMatched = true; }
-          else score -= 2;
+          else continue; // Nunca mezclar foto/datos de una marca distinta aunque el nombre genérico coincida.
         }
         if (!candidateName) score -= 1;
-        if (name && scoreNameMatch(name, candidateName) < 2.5) score -= 1.5;
-        // Avoid confusing products: require strong name match, or name+brand match.
-        const strongName = scoreNameMatch(name, candidateName) >= 4;
-        const acceptable = (brandMatched && score >= 4.5) || strongName || (qBrand && brandMatched && scoreNameMatch(name, candidateName) >= 2.5);
+        const nameScore = scoreNameMatch(name, candidateName);
+        if (name && nameScore < 2.5) score -= 1.5;
+        // Avoid confusing products: require strong name match (without brand conflict), or name+brand match.
+        const strongName = nameScore >= 4 && (!qBrand || brandMatched);
+        const acceptable = (brandMatched && score >= 4.5 && nameScore >= 2.5) || strongName;
         if (!acceptable) continue;
         if (!best || score > best.score) best = { score, p };
       }

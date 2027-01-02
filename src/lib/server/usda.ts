@@ -220,14 +220,28 @@ export async function fetchUsdaFood(
       return EMPTY_USDA;
     }
 
-    // Prefer exact GTIN/UPC match when searching by barcode
-    const match =
-      code.length >= 8
-        ? foods.find((f) => {
-            const g = (f.gtinUpc ?? "").replace(/\D/g, "");
-            return g === code || g === "0" + code || "0" + g === code;
-          })
-        : foods[0];
+    // Prefer exact GTIN/UPC match when searching by barcode; when searching by text,
+    // verify brand compatibility and name overlap instead of blindly taking foods[0].
+    let match: UsdaFood | undefined;
+    if (code.length >= 8) {
+      match = foods.find((f) => {
+        const g = (f.gtinUpc ?? "").replace(/\D/g, "");
+        return g === code || g === "0" + code || "0" + g === code || g.padStart(14, "0") === code.padStart(14, "0");
+      });
+    } else {
+      const norm = (s: string | null | undefined) =>
+        (s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+      const qBrand = norm(query.brand);
+      const qNameTokens = norm(query.name).split(" ").filter((t) => t.length >= 2);
+      match = foods.find((f) => {
+        const cBrand = norm(f.brandName ?? f.brandOwner);
+        if (qBrand && cBrand && !(cBrand.includes(qBrand) || qBrand.includes(cBrand))) return false;
+        const cName = norm(f.description);
+        if (qNameTokens.length === 0) return Boolean(qBrand && cBrand);
+        const hits = qNameTokens.filter((t) => cName.includes(t)).length;
+        return hits / qNameTokens.length >= 0.6;
+      });
+    }
 
     if (!match) {
       setCache(cacheKey, EMPTY_USDA);

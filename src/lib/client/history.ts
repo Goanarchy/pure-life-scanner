@@ -1,6 +1,7 @@
 import { openDB, type IDBPDatabase } from "idb";
 import type { ResultEnvelope } from "@/lib/contracts/stream";
 import type { UserHealthProfile } from "@/lib/contracts/schemas";
+import { normalizeProductText, sameGtin } from "@/lib/shared/gtin";
 
 export interface HistoryRecord {
   id: string;
@@ -87,6 +88,105 @@ export function newHistoryId(): string {
     // fallback
   }
   return `scan-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Busca si el nuevo escaneo corresponde al mismo producto ya guardado en historial:
+ * 1. Coincidencia por GTIN canónico (unifica UPC-A de 12 y EAN-13 de 13 dígitos).
+ * 2. Si no hay dos GTIN distintos, coincidencia exacta por marca+nombre normalizados.
+ */
+export function findDuplicateHistory(records: HistoryRecord[], env: ResultEnvelope): HistoryRecord | null {
+  const newId = env.result.es.product_identity;
+  const newBarcode = newId.barcode;
+  const newBrand = normalizeProductText(newId.brand);
+  const newName = normalizeProductText(newId.name);
+  const newDemo = Boolean(env.meta.demo);
+
+  for (const rec of records) {
+    if (Boolean(rec.meta.demo) !== newDemo) continue;
+    const oldId = rec.result.es.product_identity;
+    if (sameGtin(oldId.barcode, newBarcode)) return rec;
+  }
+
+  if (!newName) return null;
+  for (const rec of records) {
+    if (Boolean(rec.meta.demo) !== newDemo) continue;
+    const oldId = rec.result.es.product_identity;
+    // Si ambos tienen código de barras válido y NO coinciden, son productos distintos.
+    if (oldId.barcode && newBarcode && !sameGtin(oldId.barcode, newBarcode)) continue;
+    const oldBrand = normalizeProductText(oldId.brand);
+    const oldName = normalizeProductText(oldId.name);
+    if (!oldName || oldName !== newName) continue;
+    if (newBrand && oldBrand) {
+      if (newBrand === oldBrand) return rec;
+    } else if (!newBrand && !oldBrand && newName.length >= 6) {
+      return rec;
+    }
+  }
+  return null;
+}
+
+/**
+ * Fusiona un escaneo repetido sobre el registro existente preservando su `id`
+ * (mantiene intactos los enlaces del carrito), la mejor miniatura y el resultado más completo.
+ */
+export function mergeHistoryRecord(
+  existing: HistoryRecord,
+  env: ResultEnvelope,
+  thumb: string | null,
+): HistoryRecord {
+  const oldScore = existing.result.es.deterministic_verdict.score_0_to_100;
+  const newScore = env.result.es.deterministic_verdict.score_0_to_100;
+  const keepExistingResult = oldScore !== null && newScore === null;
+
+  const chosenResult: ResultEnvelope["result"] = keepExistingResult
+    ? existing.result
+    : {
+        es: {
+          ...env.result.es,
+          product_identity: {
+            ...env.result.es.product_identity,
+            image_url:
+              env.result.es.product_identity.image_url ??
+              existing.result.es.product_identity.image_url ??
+              null,
+            brand_logo_url:
+              env.result.es.product_identity.brand_logo_url ??
+              existing.result.es.product_identity.brand_logo_url ??
+              null,
+            barcode:
+              env.result.es.product_identity.barcode ??
+              existing.result.es.product_identity.barcode ??
+              null,
+          },
+        },
+        en: {
+          ...env.result.en,
+          product_identity: {
+            ...env.result.en.product_identity,
+            image_url:
+              env.result.en.product_identity.image_url ??
+              existing.result.en.product_identity.image_url ??
+              null,
+            brand_logo_url:
+              env.result.en.product_identity.brand_logo_url ??
+              existing.result.en.product_identity.brand_logo_url ??
+              null,
+            barcode:
+              env.result.en.product_identity.barcode ??
+              existing.result.en.product_identity.barcode ??
+              null,
+          },
+        },
+      };
+
+  return {
+    id: existing.id,
+    savedAt: Date.now(),
+    thumb: thumb ?? existing.thumb,
+    result: chosenResult,
+    meta: keepExistingResult ? existing.meta : env.meta,
+  };
 }
 
 /* ---------------------------- Profile (v2.0) ---------------------------- */

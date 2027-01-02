@@ -146,13 +146,20 @@ export function CameraView({
         stopBarcodeLoopRef.current = null;
       }
       if (video) {
-        stopBarcodeLoopRef.current = createLiveBarcodeLoop(video, (value) => {
-          if (!lastCodeRef.current) {
-            lastCodeRef.current = value;
-            setFoundCode(value);
-            navigator.vibrate?.(40);
-          }
-        });
+        stopBarcodeLoopRef.current = createLiveBarcodeLoop(
+          video,
+          (value) => {
+            if (lastCodeRef.current !== value) {
+              lastCodeRef.current = value;
+              setFoundCode(value);
+              navigator.vibrate?.(40);
+            }
+          },
+          () => {
+            lastCodeRef.current = null;
+            setFoundCode(null);
+          },
+        );
       }
     } catch (err) {
       const e = err as Error;

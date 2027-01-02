@@ -25,6 +25,7 @@ import type { RawRadarItem, RadarRunMeta } from "@/lib/engine/radarTypes";
 import { DEMO_BY_ID } from "@/lib/demo/fixtures";
 import { getEnv } from "./env";
 import { mergeExtractions } from "./merge";
+import { sameGtin } from "@/lib/shared/gtin";
 import { fetchOffProduct, searchOffProductByNameBrand, type OffLookup } from "./openfoodfacts";
 import { fetchOpenFdaRecalls } from "./openfda";
 import { fetchUpcItemDb, type UpcLookup } from "./upcitemdb";
@@ -282,20 +283,29 @@ async function runLive(
   }
   if (isAborted()) return;
 
-  const barcode = barcodeFromExtractions(extractions) ?? barcodeHint;
+  const labelBarcode = barcodeFromExtractions(extractions);
+  const barcode = labelBarcode ?? barcodeHint;
+  const hintMismatch = Boolean(labelBarcode && barcodeHint && !sameGtin(labelBarcode, barcodeHint));
 
-  // Resolve OFF & UPCitemdb: barcode first, then OFF name+brand fallback.
+  // Resolve OFF & UPCitemdb: si la etiqueta mostró un código distinto al barcodeHint
+  // preliminar (p. ej. un producto vecino en el estante), descartamos la precarga y
+  // consultamos el código real leído del envase para no mezclar dos productos.
   let off: OffLookup | null = null;
   let upc: UpcLookup | null = null;
-  if (offPromise) {
-    try { off = await offPromise; } catch { off = null; }
-  } else if (barcode) {
-    try { off = await fetchOffProduct(barcode, env.timeouts.lookup, env.offUserAgent, offCfg); } catch { off = null; }
-  }
-  if (upcPromise) {
-    try { upc = await upcPromise; } catch { upc = null; }
-  } else if (barcode && (!off?.imageUrl || !off?.found)) {
-    try { upc = await fetchUpcItemDb(barcode, env.timeouts.lookup, signal); } catch { upc = null; }
+  if (hintMismatch && labelBarcode) {
+    try { off = await fetchOffProduct(labelBarcode, env.timeouts.lookup, env.offUserAgent, offCfg); } catch { off = null; }
+    try { upc = await fetchUpcItemDb(labelBarcode, env.timeouts.lookup, signal); } catch { upc = null; }
+  } else {
+    if (offPromise) {
+      try { off = await offPromise; } catch { off = null; }
+    } else if (barcode) {
+      try { off = await fetchOffProduct(barcode, env.timeouts.lookup, env.offUserAgent, offCfg); } catch { off = null; }
+    }
+    if (upcPromise) {
+      try { upc = await upcPromise; } catch { upc = null; }
+    } else if (barcode && (!off?.imageUrl || !off?.found)) {
+      try { upc = await fetchUpcItemDb(barcode, env.timeouts.lookup, signal); } catch { upc = null; }
+    }
   }
 
   if ((!off || !off.found) && !isAborted()) {
