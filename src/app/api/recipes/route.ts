@@ -10,7 +10,8 @@ const RecipeRequestSchema = z
     cartTitles: z.array(z.string().max(180)).max(40).default([]),
     excludeIds: z.array(z.string().max(64)).max(80).default([]),
     filter: z.enum(["all", "fast", "easy", "vegetarian", "match"]).default("all"),
-    limit: z.number().int().min(1).max(8).default(5),
+    limit: z.number().int().min(1).max(10).default(6),
+    deep: z.boolean().default(false),
     lang: z.enum(["es", "en"]).default("es"),
   })
   .strict();

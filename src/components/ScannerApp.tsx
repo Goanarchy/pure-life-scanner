@@ -8,7 +8,17 @@ import { BottomNav, type NavKey } from "@/components/BottomNav";
 import { LumiCompanion } from "@/components/lumi/LumiCompanion";
 import { CelebrationToast, type LumiCelebration } from "@/components/lumi/CelebrationToast";
 import { RecipeStudioModal } from "@/components/lumi/RecipeStudioModal";
+import { TodayMealBanner } from "@/components/lumi/TodayMealBanner";
 import { playCelebrationBell } from "@/lib/lumi/sound";
+import {
+  dismissTodayBanner,
+  getTodaysMeals,
+  isTodayBannerDismissed,
+  loadMealPlan,
+  maybeNotifyTodayMeal,
+  type PlannedMeal,
+} from "@/lib/recipes/mealPlan";
+import type { RecipeProfile } from "@/lib/recipes/engine";
 import {
   applyLumiEvent,
   computeSwapImprovement,
@@ -110,7 +120,25 @@ export default function ScannerApp() {
   const [lumiProgress, setLumiProgress] = useState<LumiProgress>(() => loadLumiProgress());
   const [celebration, setCelebration] = useState<LumiCelebration | null>(null);
   const [recipesOpen, setRecipesOpen] = useState(false);
+  const [initialRecipe, setInitialRecipe] = useState<RecipeProfile | null>(null);
+  const [todayMeal, setTodayMeal] = useState<PlannedMeal | null>(null);
   const celebrationTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const syncToday = () => {
+      const list = loadMealPlan();
+      const todays = getTodaysMeals(list);
+      if (todays.length > 0 && !isTodayBannerDismissed()) {
+        setTodayMeal(todays[0]);
+        void maybeNotifyTodayMeal(todays[0], lang);
+      } else {
+        setTodayMeal(null);
+      }
+    };
+    syncToday();
+    window.addEventListener("pls-mealplan", syncToday);
+    return () => window.removeEventListener("pls-mealplan", syncToday);
+  }, [lang]);
 
   const showCelebration = useCallback((next: Omit<LumiCelebration, "id">) => {
     setCelebration({ ...next, id: Date.now() });
@@ -750,6 +778,19 @@ export default function ScannerApp() {
       <IntroSplash hidden={cameraOpen} />
       <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", minHeight: "100dvh", background: "var(--bg)" }}>
         {!cameraOpen && !scanning && <Header status={headerStatus} onHome={goHome} />}
+        {!cameraOpen && !scanning && !envelope && (
+          <TodayMealBanner
+            meal={todayMeal}
+            onOpen={(m) => {
+              setInitialRecipe(m.recipe);
+              setRecipesOpen(true);
+            }}
+            onDismiss={() => {
+              dismissTodayBanner();
+              setTodayMeal(null);
+            }}
+          />
+        )}
 
         <AnimatePresence mode="wait" initial={false}>
           {nav === "cart" ? (
@@ -928,7 +969,11 @@ export default function ScannerApp() {
 
         <RecipeStudioModal
           open={recipesOpen}
-          onClose={() => setRecipesOpen(false)}
+          onClose={() => {
+            setRecipesOpen(false);
+            setInitialRecipe(null);
+          }}
+          initialRecipe={initialRecipe}
           cartTitles={
             basket.length > 0
               ? basket.map((b) => b.title)
@@ -936,6 +981,7 @@ export default function ScannerApp() {
                 ? [resultTitle(envelope.result[lang])]
                 : []
           }
+          onMealScheduled={(msg) => showToast(msg)}
         />
 
         <div style={{ pointerEvents: "none", position: "fixed", bottom: "max(88px, calc(env(safe-area-inset-bottom) + 84px))", left: 0, right: 0, zIndex: 80, display: "flex", justifyContent: "center", padding: "0 16px" }}>

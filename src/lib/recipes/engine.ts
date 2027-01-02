@@ -36,6 +36,7 @@ export interface RecipeProfile {
   sourceName: string;
   sourceUrl: string | null;
   videoUrl: string | null;
+  videoIsSearch?: boolean;
   ingredients: { name: string; measure: string; have: boolean }[];
   missingToShow: { name: string; measure: string }[]; // SOLO poblado si ≤15%
   showMissingRuleApplied: boolean;
@@ -313,14 +314,18 @@ export async function findGlobalRecipes(opts: {
   excludeIds?: string[];
   filter?: RecipeFilter;
   limit?: number;
+  deep?: boolean;
   lang: "es" | "en";
 }): Promise<{
   recipes: RecipeProfile[];
   cartIngredients: string[];
   totalPoolSize: number;
+  possibleCount: number;
+  possibleCapped: boolean;
+  countries: { country: string; flag: string }[];
   sourcesUsed: string[];
 }> {
-  const { cartTitles, excludeIds = [], filter = "all", limit = 6, lang } = opts;
+  const { cartTitles, excludeIds = [], filter = "all", limit = 6, deep = false, lang } = opts;
   const excluded = new Set(excludeIds);
   const cartIngredients = extractCartIngredients(cartTitles);
   const mealIds = new Set<string>();
@@ -339,8 +344,8 @@ export async function findGlobalRecipes(opts: {
     for (const m of list.slice(0, 10)) mealIds.add(m.idMeal);
   });
 
-  // 3. TheMealDB por países aleatorios para variedad real mundial
-  const rotatedAreas = [...ALL_AREAS].sort(() => Math.random() - 0.5).slice(0, 3);
+  // 3. TheMealDB por países aleatorios para variedad real mundial (más países en modo deep)
+  const rotatedAreas = [...ALL_AREAS].sort(() => Math.random() - 0.5).slice(0, deep ? 6 : 4);
   const areaQueries = rotatedAreas.map(async (area) => {
     const data = await fetchJson<{ meals?: { idMeal: string }[] | null }>(
       `https://www.themealdb.com/api/json/v1/1/filter.php?a=${encodeURIComponent(area)}`,
@@ -396,7 +401,7 @@ export async function findGlobalRecipes(opts: {
   }
 
   // Cargar detalles de un subconjunto fresco de TheMealDB
-  const freshMealIds = [...mealIds].filter((id) => !excluded.has(id)).slice(0, 14);
+  const freshMealIds = [...mealIds].filter((id) => !excluded.has(id)).slice(0, deep ? 22 : 14);
   const mealDetails = (await Promise.all(freshMealIds.map((id) => lookupMeal(id)))).filter(
     (m): m is MealDbRaw => Boolean(m && m.strMeal && m.strMealThumb),
   );
@@ -430,6 +435,17 @@ export async function findGlobalRecipes(opts: {
   }
 
   const totalPoolSize = candidates.length;
+
+  // Países únicos y conteo de recetas posibles con tope "más de 30"
+  const countryMap = new Map<string, string>();
+  for (const c of candidates) {
+    const label = lang === "es" ? (COUNTRY_ES[c.area] ?? c.area) : c.area;
+    if (!countryMap.has(label)) countryMap.set(label, COUNTRY_FLAGS[c.area] ?? "🌍");
+  }
+  const countries = [...countryMap.entries()].map(([country, flag]) => ({ country, flag }));
+  const rawPossible = Math.max(candidates.length, mealIds.size + (dummyList.length > 0 ? dummyList.length : 0));
+  const possibleCapped = rawPossible > 30;
+  const possibleCount = possibleCapped ? 30 : rawPossible;
 
   // Aplicar filtro seleccionado por el usuario
   const filtered = candidates.filter((c) => {
@@ -511,7 +527,10 @@ export async function findGlobalRecipes(opts: {
         isVegetarian: c.isVegetarian,
         sourceName: c.sourceName,
         sourceUrl: c.sourceUrl,
-        videoUrl: c.videoUrl,
+        videoUrl:
+          c.videoUrl ??
+          `https://www.youtube.com/results?search_query=${encodeURIComponent(`${c.title} recipe tutorial`)}`,
+        videoIsSearch: !c.videoUrl,
         ingredients: cleanIngs.map((i) => ({
           name: i.name,
           measure: i.measure,
@@ -532,6 +551,9 @@ export async function findGlobalRecipes(opts: {
     recipes: profiles,
     cartIngredients,
     totalPoolSize,
+    possibleCount,
+    possibleCapped,
+    countries,
     sourcesUsed: [...sourcesUsed],
   };
 }
