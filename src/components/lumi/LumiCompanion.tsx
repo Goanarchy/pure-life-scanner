@@ -12,6 +12,9 @@ import {
   Award,
   Flame,
   Minus,
+  Star,
+  ChefHat,
+  Lightbulb,
 } from "lucide-react";
 import { LumiAvatar } from "./LumiAvatar";
 import {
@@ -29,7 +32,7 @@ import {
   type LumiPrefs,
   type LumiProgress,
 } from "@/lib/lumi/state";
-import { buildLumiQuestions, type LumiAction, type LumiQAItem } from "@/lib/lumi/qaEngine";
+import { NUTRITION_TIPS, buildLumiQuestions, type LumiAction, type LumiQAItem } from "@/lib/lumi/qaEngine";
 import type { ProfileRuleFlags, ScanResult } from "@/lib/contracts/schemas";
 import type { NavKey } from "@/components/BottomNav";
 import type { BasketItem } from "@/components/Supermarket";
@@ -85,6 +88,7 @@ export function LumiCompanion({
 
   const [open, setOpen] = useState(false);
   const [activeQA, setActiveQA] = useState<LumiQAItem | null>(null);
+  const [tipIdx, setTipIdx] = useState(0);
   const [quickMenu, setQuickMenu] = useState(false);
   const [bubble, setBubble] = useState<string | null>(null);
   const [idleSleep, setIdleSleep] = useState(false);
@@ -641,24 +645,85 @@ export function LumiCompanion({
                 </button>
               </div>
 
-              {/* Estadísticas ligeras + racha */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8, marginBottom: 14 }}>
+              {/* Estadísticas ligeras: estrellas, nivel/XP y racha */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 6, marginBottom: 12 }}>
                 <div style={statBoxStyle}>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: "#5eff94" }}>{progress.xp}</span>
+                  <span style={{ fontSize: 15, fontWeight: 800, color: "#ffdf6b", display: "inline-flex", alignItems: "center", gap: 3 }}>
+                    <Star size={13} fill="#ffdf6b" /> {progress.stars ?? 0}
+                  </span>
+                  <span style={statLabelStyle}>{es ? "Estrellas" : "Stars"}</span>
+                </div>
+                <div style={statBoxStyle}>
+                  <span style={{ fontSize: 15, fontWeight: 800, color: "#5eff94" }}>{progress.xp}</span>
                   <span style={statLabelStyle}>XP</span>
                 </div>
                 <div style={statBoxStyle}>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: "#ffbf3d", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                    <Flame size={14} /> {progress.streakDays}
+                  <span style={{ fontSize: 15, fontWeight: 800, color: "#ffbf3d", display: "inline-flex", alignItems: "center", gap: 3 }}>
+                    <Flame size={13} /> {progress.streakDays}
                   </span>
-                  <span style={statLabelStyle}>{es ? "Racha (días)" : "Streak (days)"}</span>
+                  <span style={statLabelStyle}>{es ? "Racha" : "Streak"}</span>
                 </div>
                 <div style={statBoxStyle}>
-                  <span style={{ fontSize: 16, fontWeight: 800, color: "#3dd6ff", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                    <Award size={14} /> {progress.unlockedBadges.length}/6
+                  <span style={{ fontSize: 15, fontWeight: 800, color: "#3dd6ff", display: "inline-flex", alignItems: "center", gap: 3 }}>
+                    <Award size={13} /> {progress.unlockedBadges.length}/6
                   </span>
                   <span style={statLabelStyle}>{es ? "Insignias" : "Badges"}</span>
                 </div>
+              </div>
+
+              {/* Atajos simples: Recetas del carrito + Consejo de nutrición */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 14 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onAction({ kind: "open_recipes", label: es ? "Recetas" : "Recipes" });
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    padding: "10px 10px",
+                    borderRadius: 14,
+                    border: "1px solid rgba(94,255,148,0.4)",
+                    background: "rgba(94,255,148,0.14)",
+                    color: "#5eff94",
+                    fontSize: 12.5,
+                    fontWeight: 750,
+                    cursor: "pointer",
+                  }}
+                >
+                  <ChefHat size={15} /> {es ? "Recetas" : "Recipes"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tip = NUTRITION_TIPS[tipIdx % NUTRITION_TIPS.length];
+                    setTipIdx((i) => i + 1);
+                    setActiveQA({
+                      id: `tip-${tipIdx}`,
+                      question: es ? "Consejo de nutrición" : "Nutrition tip",
+                      answer: tip[lang],
+                    });
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    padding: "10px 10px",
+                    borderRadius: 14,
+                    border: "1px solid rgba(61,214,255,0.38)",
+                    background: "rgba(61,214,255,0.12)",
+                    color: "#5ef2ff",
+                    fontSize: 12.5,
+                    fontWeight: 750,
+                    cursor: "pointer",
+                  }}
+                >
+                  <Lightbulb size={15} /> {es ? "Tip nutrición" : "Nutrition tip"}
+                </button>
               </div>
 
               {/* Respuesta activa */}

@@ -36,6 +36,7 @@ export interface LumiPrefs {
 
 export interface LumiProgress {
   xp: number;
+  stars: number;
   dailyXpDate: string; // YYYY-MM-DD
   dailyXpEarned: number;
   seenKeysToday: string[];
@@ -107,6 +108,7 @@ export const BADGE_META: Record<
 export function emptyProgress(today = new Date().toISOString().slice(0, 10)): LumiProgress {
   return {
     xp: 0,
+    stars: 0,
     dailyXpDate: today,
     dailyXpEarned: 0,
     seenKeysToday: [],
@@ -232,19 +234,20 @@ function addXp(p: LumiProgress, amount: number, today: string): void {
 export function applyLumiEvent(
   prev: LumiProgress,
   event:
-    | { kind: "scan"; productKey: string; isDemo: boolean }
+    | { kind: "scan"; productKey: string; isDemo: boolean; score?: number | null }
     | { kind: "label_explore"; category: string }
     | { kind: "radar_check" }
-    | { kind: "healthy_swap" }
+    | { kind: "healthy_swap"; starsBonus?: number }
     | { kind: "profile_configured" },
   today = new Date().toISOString().slice(0, 10),
-): { progress: LumiProgress; newBadges: LumiBadgeId[] } {
+): { progress: LumiProgress; newBadges: LumiBadgeId[]; starsAwarded: number } {
   const p: LumiProgress = {
     ...prev,
     seenKeysToday: [...prev.seenKeysToday],
     unlockedBadges: [...prev.unlockedBadges],
   };
   const newBadges: LumiBadgeId[] = [];
+  let starsAwarded = 0;
 
   if (p.dailyXpDate !== today) {
     p.dailyXpDate = today;
@@ -260,6 +263,11 @@ export function applyLumiEvent(
         p.seenKeysToday.push(normKey);
         p.totalScans += 1;
         addXp(p, 10, today);
+        if (typeof event.score === "number") {
+          if (event.score >= 85) starsAwarded = 2;
+          else if (event.score >= 70) starsAwarded = 1;
+          p.stars += starsAwarded;
+        }
       }
       if (!p.lastActiveDate) {
         p.streakDays = 1;
@@ -300,6 +308,8 @@ export function applyLumiEvent(
     case "healthy_swap": {
       p.healthySwaps += 1;
       addXp(p, 15, today);
+      starsAwarded = event.starsBonus ?? 3;
+      p.stars += starsAwarded;
       if (grantBadge(p, "cart_alchemist")) newBadges.push("cart_alchemist");
       break;
     }
@@ -309,7 +319,39 @@ export function applyLumiEvent(
     }
   }
 
-  return { progress: p, newBadges };
+  return { progress: p, newBadges, starsAwarded };
+}
+
+export interface SwapImprovement {
+  oldTitle: string;
+  newTitle: string;
+  scoreDelta: number;
+  sugarDelta: number | null;
+  sodiumDelta: number | null;
+  satFatDelta: number | null;
+  harmfulDelta: number;
+  starsEarned: number;
+}
+
+/** Calcula los datos reales de mejora al cambiar un producto del carrito por otro mejor. */
+export function computeSwapImprovement(oldItem: BasketItem, newItem: BasketItem): SwapImprovement | null {
+  if (oldItem.score === null || newItem.score === null) return null;
+  const scoreDelta = newItem.score - oldItem.score;
+  if (scoreDelta <= 0) return null;
+  const round1 = (v: number) => Math.round(v * 10) / 10;
+  return {
+    oldTitle: oldItem.title,
+    newTitle: newItem.title,
+    scoreDelta,
+    sugarDelta:
+      oldItem.sugars !== null && newItem.sugars !== null ? round1(newItem.sugars - oldItem.sugars) : null,
+    sodiumDelta:
+      oldItem.sodium !== null && newItem.sodium !== null ? Math.round(newItem.sodium - oldItem.sodium) : null,
+    satFatDelta:
+      oldItem.satfat !== null && newItem.satfat !== null ? round1(newItem.satfat - oldItem.satfat) : null,
+    harmfulDelta: newItem.harmful - oldItem.harmful,
+    starsEarned: scoreDelta >= 25 ? 4 : scoreDelta >= 12 ? 3 : 2,
+  };
 }
 
 export function productProgressKey(result: ScanResult): string {

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { motion } from "motion/react";
-import { ShoppingBasket, Trash2, RefreshCw, ScanLine, AlertTriangle } from "lucide-react";
+import { ShoppingBasket, Trash2, RefreshCw, ScanLine, AlertTriangle, ChefHat } from "lucide-react";
 import { Button, Card, Chip } from "./UI";
 import { ScoreDial } from "@/components/viz/NutritionViz";
 import type { BasketItem } from "./Supermarket";
@@ -14,6 +14,7 @@ interface CartViewProps {
   onReplace: (id: string) => void;
   onRemove: (id: string) => void;
   onOpenItem?: (item: BasketItem) => void;
+  onOpenRecipes?: () => void;
   onClear: () => void;
 }
 
@@ -24,7 +25,7 @@ function bandOf(score: number | null): "good" | "warn" | "bad" {
   return "bad";
 }
 
-export function CartView({ items, onScan, onReplace, onRemove, onOpenItem, onClear }: CartViewProps) {
+export function CartView({ items, onScan, onReplace, onRemove, onOpenItem, onOpenRecipes, onClear }: CartViewProps) {
   const { lang } = usePrefs();
   const es = lang === "es";
 
@@ -148,6 +149,14 @@ export function CartView({ items, onScan, onReplace, onRemove, onOpenItem, onCle
                 {agg.highSugar > 0 && <Chip variant="warning" size="sm">{agg.highSugar} {es ? "altos en azúcar" : "high sugar"}</Chip>}
                 {agg.highSodium > 0 && <Chip variant="warning" size="sm">{agg.highSodium} {es ? "altos en sodio" : "high sodium"}</Chip>}
                 {agg.harmful > 0 && <Chip variant="danger" size="sm"><AlertTriangle size={12} /> {agg.harmful} {es ? "aditivos rojos" : "red-flag additives"}</Chip>}
+              </div>
+            )}
+
+            {onOpenRecipes && (
+              <div style={{ marginTop: 14 }}>
+                <Button variant="primary" size="md" fullWidth onClick={onOpenRecipes} leftIcon={<ChefHat size={17} strokeWidth={2.2} />}>
+                  {es ? "Cocinar con mi carrito" : "Cook with my cart"}
+                </Button>
               </div>
             )}
           </Card>

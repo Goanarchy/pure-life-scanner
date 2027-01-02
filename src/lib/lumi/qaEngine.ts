@@ -12,10 +12,46 @@ export interface LumiAction {
     | "open_camera"
     | "open_profile"
     | "open_cart"
+    | "open_recipes"
     | "open_demo"
     | "replace_item";
   payload?: string;
 }
+
+export const NUTRITION_TIPS: { es: string; en: string }[] = [
+  {
+    es: "Los ingredientes se listan de mayor a menor peso: si el azúcar está entre los 3 primeros, es el protagonista.",
+    en: "Ingredients are ordered by weight: if sugar is in the top 3, it's a main component.",
+  },
+  {
+    es: "Compara siempre por 100 g/ml, no por 'porción': las marcas suelen achicar la porción para bajar los números.",
+    en: "Always compare per 100 g/ml instead of per serving: brands often shrink servings to lower numbers.",
+  },
+  {
+    es: "Un buen atajo en cereales y panes: busca al menos 3 g de fibra por porción y menos de 5–6 g de azúcar añadida.",
+    en: "Quick cereal & bread rule: aim for at least 3 g of fiber per serving and under 5–6 g of added sugar.",
+  },
+  {
+    es: "Revisa el sodio en salsas, sopas y snacks: más de 600 mg por 100 g ya se considera alto.",
+    en: "Watch sodium in sauces, soups, and snacks: above 600 mg per 100 g is considered high.",
+  },
+  {
+    es: "'Natural' o 'Artesanal' en el frente es marketing; los sellos verificados (Orgánico, Kosher, Non-GMO) sí se auditan.",
+    en: "'Natural' or 'Artisan' on the front is marketing; verified seals (Organic, Kosher, Non-GMO) are audited.",
+  },
+  {
+    es: "Combinar proteína + fibra (ej. yogur natural con avena o frutos secos) mantiene la saciedad por mucho más tiempo.",
+    en: "Pairing protein + fiber (e.g. plain yogurt with oats or nuts) keeps you fuller much longer.",
+  },
+  {
+    es: "Ojo con los edulcorantes y polioles en productos 'Zero': no suman azúcar, pero pueden causar molestias digestivas en exceso.",
+    en: "Check polyols & sweeteners in 'Zero' foods: no sugar, but high amounts can cause digestive discomfort.",
+  },
+  {
+    es: "Las ediciones de temporada suelen cambiar receta o colorantes; revísalas aunque conozcas la versión clásica.",
+    en: "Seasonal editions often change recipes or food dyes; re-check even if you know the classic version.",
+  },
+];
 
 export interface LumiQAItem {
   id: string;

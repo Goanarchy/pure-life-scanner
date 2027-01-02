@@ -6,8 +6,13 @@ import { DesignTokens } from "@/components/DesignTokens";
 import { IntroSplash } from "@/components/IntroSplash";
 import { BottomNav, type NavKey } from "@/components/BottomNav";
 import { LumiCompanion } from "@/components/lumi/LumiCompanion";
+import { CelebrationToast, type LumiCelebration } from "@/components/lumi/CelebrationToast";
+import { RecipeStudioModal } from "@/components/lumi/RecipeStudioModal";
+import { playCelebrationBell } from "@/lib/lumi/sound";
 import {
   applyLumiEvent,
+  computeSwapImprovement,
+  loadLumiPrefs,
   loadLumiProgress,
   productProgressKey,
   saveLumiProgress,
@@ -103,14 +108,26 @@ export default function ScannerApp() {
   /* Profile v2.0 (unified IndexedDB) */
   const [profileFlags, setProfileFlags] = useState<ProfileRuleFlags | null>(null);
   const [lumiProgress, setLumiProgress] = useState<LumiProgress>(() => loadLumiProgress());
+  const [celebration, setCelebration] = useState<LumiCelebration | null>(null);
+  const [recipesOpen, setRecipesOpen] = useState(false);
+  const celebrationTimerRef = useRef<number | null>(null);
+
+  const showCelebration = useCallback((next: Omit<LumiCelebration, "id">) => {
+    setCelebration({ ...next, id: Date.now() });
+    if (celebrationTimerRef.current !== null) window.clearTimeout(celebrationTimerRef.current);
+    celebrationTimerRef.current = window.setTimeout(() => setCelebration(null), next.kind === "swap" ? 6500 : 4800);
+  }, []);
 
   const bumpLumi = useCallback(
     (event: Parameters<typeof applyLumiEvent>[1]) => {
+      let awarded = 0;
       setLumiProgress((prev) => {
-        const { progress: next } = applyLumiEvent(prev, event);
+        const { progress: next, starsAwarded } = applyLumiEvent(prev, event);
+        awarded = starsAwarded;
         saveLumiProgress(next);
         return next;
       });
+      return awarded;
     },
     [],
   );
@@ -215,35 +232,65 @@ export default function ScannerApp() {
     const item = basketItemFromResult(e.result[lang], thumb, lastRecordIdRef.current ?? undefined);
     const target = replaceTargetRef.current;
     replaceTargetRef.current = null;
-    let updatedExisting = false;
-    setBasket((prev) => {
-      let next: BasketItem[];
-      if (target && prev.some((x) => x.id === target)) {
-        const old = prev.find((x) => x.id === target);
-        if (old && old.score !== null && old.score < 50 && item.score !== null && item.score >= 70) {
-          bumpLumi({ kind: "healthy_swap" });
+
+    const oldTarget = target ? basket.find((x) => x.id === target) : undefined;
+    const dupIdx = !oldTarget ? basket.findIndex((x) => isSameBasketProduct(x, e)) : -1;
+    const updatedExisting = dupIdx >= 0;
+
+    let next: BasketItem[];
+    if (oldTarget) {
+      next = basket.map((x) => (x.id === target ? item : x));
+    } else if (dupIdx >= 0) {
+      const old = basket[dupIdx];
+      const merged: BasketItem = {
+        ...item,
+        id: old.id,
+        thumb: item.thumb ?? old.thumb,
+        recordId: item.recordId ?? old.recordId,
+      };
+      next = basket.map((x, i) => (i === dupIdx ? merged : x));
+    } else {
+      next = [item, ...basket];
+    }
+
+    setBasket(next);
+    saveBasket(next);
+    recordTripToday(next);
+
+    if (oldTarget) {
+      const improvement = computeSwapImprovement(oldTarget, item);
+      if (improvement) {
+        bumpLumi({ kind: "healthy_swap", starsBonus: improvement.starsEarned });
+        if (loadLumiPrefs().mode !== "hidden") {
+          playCelebrationBell("bell");
         }
-        next = prev.map((x) => (x.id === target ? item : x));
-      } else {
-        const dupIdx = prev.findIndex((x) => isSameBasketProduct(x, e));
-        if (dupIdx >= 0) {
-          updatedExisting = true;
-          const old = prev[dupIdx];
-          const merged: BasketItem = {
-            ...item,
-            id: old.id,
-            thumb: item.thumb ?? old.thumb,
-            recordId: item.recordId ?? old.recordId,
-          };
-          next = prev.map((x, i) => (i === dupIdx ? merged : x));
-        } else {
-          next = [item, ...prev];
+        const metrics: string[] = [`+${improvement.scoreDelta} pts`];
+        if (improvement.sugarDelta !== null && improvement.sugarDelta < 0) {
+          metrics.push(`${improvement.sugarDelta} g ${lang === "es" ? "azúcar" : "sugar"}`);
         }
+        if (improvement.sodiumDelta !== null && improvement.sodiumDelta < 0) {
+          metrics.push(`${improvement.sodiumDelta} mg ${lang === "es" ? "sodio" : "sodium"}`);
+        }
+        if (improvement.satFatDelta !== null && improvement.satFatDelta < 0) {
+          metrics.push(`${improvement.satFatDelta} g ${lang === "es" ? "grasa sat." : "sat. fat"}`);
+        }
+        if (improvement.harmfulDelta < 0) {
+          metrics.push(`${improvement.harmfulDelta} ${lang === "es" ? "aditivo(s)" : "additive(s)"}`);
+        }
+        showCelebration({
+          kind: "swap",
+          title: lang === "es" ? "¡Gran cambio!" : "Awesome swap!",
+          subtitle:
+            lang === "es"
+              ? `Cambiaste ${improvement.oldTitle} por ${improvement.newTitle}.`
+              : `Swapped ${improvement.oldTitle} for ${improvement.newTitle}.`,
+          stars: improvement.starsEarned,
+          metrics,
+        });
+        return;
       }
-      saveBasket(next);
-      recordTripToday(next);
-      return next;
-    });
+    }
+
     showToast(
       updatedExisting
         ? (lang === "es" ? "Producto actualizado en el carrito" : "Updated item in cart")
@@ -319,7 +366,26 @@ export default function ScannerApp() {
     lastRecordIdRef.current = rec.id;
     await saveHistory(rec);
     setHistory(await listHistory());
-    bumpLumi({ kind: "scan", productKey: productProgressKey(env.result.es), isDemo: Boolean(env.meta.demo) });
+    const scanScore = env.result.es.deterministic_verdict.score_0_to_100;
+    const starsEarned = bumpLumi({
+      kind: "scan",
+      productKey: productProgressKey(env.result.es),
+      isDemo: Boolean(env.meta.demo),
+      score: scanScore,
+    });
+    if (!env.meta.demo && starsEarned > 0 && !replaceTargetRef.current && loadLumiPrefs().mode !== "hidden") {
+      playCelebrationBell("star");
+      showCelebration({
+        kind: "good_scan",
+        title: lang === "es" ? "¡Buena elección!" : "Great find!",
+        subtitle:
+          lang === "es"
+            ? `${resultTitle(env.result[lang])} obtuvo ${scanScore}/100.`
+            : `${resultTitle(env.result[lang])} scored ${scanScore}/100.`,
+        stars: starsEarned,
+        metrics: scanScore !== null ? [`${scanScore}/100`] : [],
+      });
+    }
     if (dup && !env.meta.demo) {
       showToast(lang === "es" ? "Producto actualizado en tu historial" : "Updated existing product in history");
     }
@@ -694,6 +760,7 @@ export default function ScannerApp() {
                 onReplace={replaceInBasket}
                 onRemove={removeFromBasket}
                 onOpenItem={openBasketItem}
+                onOpenRecipes={() => setRecipesOpen(true)}
                 onClear={() => {
                   setBasket([]);
                   saveBasket([]);
@@ -844,6 +911,9 @@ export default function ScannerApp() {
               case "open_cart":
                 navigate("cart");
                 break;
+              case "open_recipes":
+                setRecipesOpen(true);
+                break;
               case "open_demo":
                 void runDemo("granola");
                 break;
@@ -852,6 +922,20 @@ export default function ScannerApp() {
                 break;
             }
           }}
+        />
+
+        <CelebrationToast celebration={celebration} onClose={() => setCelebration(null)} />
+
+        <RecipeStudioModal
+          open={recipesOpen}
+          onClose={() => setRecipesOpen(false)}
+          cartTitles={
+            basket.length > 0
+              ? basket.map((b) => b.title)
+              : envelope
+                ? [resultTitle(envelope.result[lang])]
+                : []
+          }
         />
 
         <div style={{ pointerEvents: "none", position: "fixed", bottom: "max(88px, calc(env(safe-area-inset-bottom) + 84px))", left: 0, right: 0, zIndex: 80, display: "flex", justifyContent: "center", padding: "0 16px" }}>
