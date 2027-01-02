@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ShoppingBasket } from "lucide-react";
 import { DesignTokens } from "@/components/DesignTokens";
 import { IntroSplash } from "@/components/IntroSplash";
-import { BottomNav } from "@/components/BottomNav";
-import { BasketSheet, loadBasket, saveBasket, basketItemFromResult, recordTripToday, type BasketItem } from "@/components/Supermarket";
+import { BottomNav, type NavKey } from "@/components/BottomNav";
+import { CartView } from "@/components/CartView";
+import { HistoryView } from "@/components/HistoryView";
+import { ProfilePanel } from "@/components/ProfilePanel";
+import { loadBasket, saveBasket, basketItemFromResult, recordTripToday, type BasketItem } from "@/components/Supermarket";
 import { CameraView } from "@/components/CameraView";
 import { ErrorDialog } from "@/components/ErrorDialog";
 import { Header } from "@/components/Header";
-import { HistorySheet } from "@/components/HistorySheet";
 import { HomeView } from "@/components/HomeView";
 import { ResultView } from "@/components/ResultView";
 import { ScanOverlay, type ScanState, type StageMap } from "@/components/ScanOverlay";
@@ -18,7 +19,7 @@ import { Sheet } from "@/components/Sheet";
 import { SheetContents, sheetHeader } from "@/components/SheetContents";
 import { usePrefs } from "@/components/providers";
 import type { SheetState } from "@/components/resultTypes";
-import type { RequestedAngle, ScanResult } from "@/lib/contracts/schemas";
+import type { ProfileRuleFlags, RequestedAngle, ScanResult } from "@/lib/contracts/schemas";
 import type {
   ErrorEvent,
   HealthResponse,
@@ -39,7 +40,6 @@ import {
   saveHistory,
   type HistoryRecord,
 } from "@/lib/client/history";
-import type { ProfileRuleFlags, ScanContextOverride } from "@/lib/contracts/schemas";
 import { isMobileLike, useOnline } from "@/lib/client/hooks";
 import { hasAnyNutrient } from "@/lib/client/nutritionView";
 import type { DictKey } from "@/lib/i18n/dictionary";
@@ -74,6 +74,9 @@ export default function ScannerApp() {
   const { t, lang } = usePrefs();
   const online = useOnline();
 
+  /* Navigation */
+  const [nav, setNav] = useState<NavKey>("home");
+
   /* Base state */
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState(false);
@@ -81,70 +84,30 @@ export default function ScannerApp() {
   const [needPhoto, setNeedPhoto] = useState<RequestPhotoEvent | null>(null);
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [history, setHistory] = useState<HistoryRecord[]>([]);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [error, setError] = useState<ErrorEvent | null>(null);
   const [notice, setNotice] = useState<DictKey | null>(null);
+  const [toastText, setToastText] = useState<string | null>(null);
 
-  /* Profile v2.0 */
+  /* Profile v2.0 (unified IndexedDB) */
   const [profileFlags, setProfileFlags] = useState<ProfileRuleFlags | null>(null);
-  const [profileLoaded, setProfileLoaded] = useState(false);
 
-  /* Scanning */
+  /* Scanning & Barcode */
   const [scanning, setScanning] = useState<ScanState | null>(null);
   const [stages, setStages] = useState<StageMap>({});
   const [partials, setPartials] = useState<PartialRadarEvent[]>([]);
+  const [barcodeLoading, setBarcodeLoading] = useState(false);
 
   /* Camera */
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraGuided, setCameraGuided] = useState<RequestedAngle | null>(null);
 
-  /* Modo supermercado (canasta local) */
-  const [supermarketMode, setSupermarketMode] = useState(false);
+  /* Supermarket Cart */
   const [basket, setBasket] = useState<BasketItem[]>([]);
-  const [basketOpen, setBasketOpen] = useState(false);
-  const supermarketModeRef = useRef(false);
-  supermarketModeRef.current = supermarketMode;
   const replaceTargetRef = useRef<string | null>(null);
 
   useEffect(() => {
     setBasket(loadBasket());
   }, []);
-
-  // Cada cambio de canasta queda registrado como visita de supermercado de hoy.
-  useEffect(() => {
-    if (supermarketMode && basket.length > 0) recordTripToday(basket);
-  }, [supermarketMode, basket]);
-
-  function addToBasket(e: ResultEnvelope, thumb: string | null) {
-    if (!supermarketModeRef.current) return;
-    const item = basketItemFromResult(e.result.es, thumb);
-    const target = replaceTargetRef.current;
-    replaceTargetRef.current = null;
-    setBasket((prev) => {
-      let next: BasketItem[];
-      if (target && prev.some((x) => x.id === target)) {
-        next = prev.map((x) => (x.id === target ? item : x));
-      } else {
-        next = [item, ...prev];
-      }
-      saveBasket(next);
-      return next;
-    });
-  }
-
-  function removeFromBasket(id: string) {
-    setBasket((prev) => {
-      const next = prev.filter((x) => x.id !== id);
-      saveBasket(next);
-      return next;
-    });
-  }
-
-  function replaceInBasket(id: string) {
-    replaceTargetRef.current = id;
-    setBasketOpen(false);
-    openCameraFor(null);
-  }
 
   /* Refs */
   const photosRef = useRef<PreparedImage[]>([]);
@@ -166,15 +129,19 @@ export default function ScannerApp() {
   cameraOpenRef.current = cameraOpen;
   envelopeRef.current = envelope;
 
-  /* Helpers */
+  function showToast(msg: string) {
+    setToastText(msg);
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setToastText(null), 3200);
+  }
+
   function showNotice(key: DictKey) {
     setNotice(key);
     if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 4200);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 4000);
   }
 
   const scanWatchdogRef = useRef<number | null>(null);
-
   function clearScanWatchdog() {
     if (scanWatchdogRef.current !== null) {
       window.clearTimeout(scanWatchdogRef.current);
@@ -187,19 +154,14 @@ export default function ScannerApp() {
     setScanning(next);
     clearScanWatchdog();
     if (next) {
-      // Red de seguridad: si el stream no responde, nunca dejar la UI colgada.
       scanWatchdogRef.current = window.setTimeout(() => {
         if (!scanningRef.current) return;
-        try {
-          abortRef.current?.abort();
-        } catch {
-          /* noop */
-        }
+        abortRef.current?.abort();
         scanningRef.current = null;
         setScanning(null);
         setError({
           code: "SCAN_TIMEOUT",
-          detail: "El escaneo tardó demasiado. Revisa tu conexión e inténtalo otra vez.",
+          detail: lang === "es" ? "El escaneo tardó demasiado. Inténtalo otra vez." : "Scan timed out. Please try again.",
           retryable: true,
         });
       }, 75000);
@@ -210,13 +172,42 @@ export default function ScannerApp() {
 
   function resetPhotos() {
     for (const p of photosRef.current) {
-      try { URL.revokeObjectURL(p.previewUrl); } catch {}
+      try { URL.revokeObjectURL(p.previewUrl); } catch { /* ignore */ }
     }
     photosRef.current = [];
     barcodeRef.current = null;
   }
 
-  /* Health */
+  /* Cart helpers */
+  function addEnvelopeToBasket(e: ResultEnvelope, thumb: string | null) {
+    const item = basketItemFromResult(e.result[lang], thumb);
+    const target = replaceTargetRef.current;
+    replaceTargetRef.current = null;
+    setBasket((prev) => {
+      const next = target && prev.some((x) => x.id === target)
+        ? prev.map((x) => (x.id === target ? item : x))
+        : [item, ...prev];
+      saveBasket(next);
+      recordTripToday(next);
+      return next;
+    });
+    showToast(lang === "es" ? "Añadido al carrito" : "Added to cart");
+  }
+
+  function removeFromBasket(id: string) {
+    setBasket((prev) => {
+      const next = prev.filter((x) => x.id !== id);
+      saveBasket(next);
+      return next;
+    });
+  }
+
+  function replaceInBasket(id: string) {
+    replaceTargetRef.current = id;
+    openCameraFor(null);
+  }
+
+  /* Health & Initial Data */
   const loadHealth = useCallback(async () => {
     setHealthError(false);
     try {
@@ -233,10 +224,7 @@ export default function ScannerApp() {
   useEffect(() => {
     void loadHealth();
     void listHistory().then(setHistory);
-    void getProfile().then((p) => {
-      setProfileFlags(p ? profileToRuleFlags(p) : null);
-      setProfileLoaded(true);
-    });
+    void getProfile().then((p) => setProfileFlags(p ? profileToRuleFlags(p) : null));
   }, [loadHealth]);
 
   useEffect(() => {
@@ -256,14 +244,7 @@ export default function ScannerApp() {
       meta: env.meta,
     };
     await saveHistory(rec);
-    const list = await listHistory();
-    setHistory(list);
-  }
-
-  function openHistory() {
-    setSheet(null);
-    setHistoryOpen(true);
-    void listHistory().then(setHistory);
+    setHistory(await listHistory());
   }
 
   function openRecord(rec: HistoryRecord) {
@@ -271,9 +252,9 @@ export default function ScannerApp() {
     resetPhotos();
     setEnvelope({ result: rec.result, meta: rec.meta });
     setNeedPhoto(null);
-    setHistoryOpen(false);
     setSheet(null);
     setError(null);
+    setNav("home");
     window.scrollTo({ top: 0 });
   }
 
@@ -284,7 +265,48 @@ export default function ScannerApp() {
 
   async function wipeHistory() {
     await clearHistory();
-    setHistory(await listHistory());
+    setHistory([]);
+  }
+
+  /* Barcode-only fast lookup (zero Gemini tokens!) */
+  async function lookupBarcode(barcode: string) {
+    if (barcodeLoading || scanningRef.current) return;
+    setBarcodeLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/barcode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barcode,
+          ...(profileFlags ? { profileFlags } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError({
+          code: data?.error ?? "BARCODE_LOOKUP_FAILED",
+          detail: data?.detail ?? (lang === "es" ? "No se encontró el código de barras." : "Barcode not found."),
+          retryable: false,
+        });
+        return;
+      }
+      const env = data as ResultEnvelope;
+      setEnvelope(env);
+      setNeedPhoto(deriveNeedPhoto(null, env.result.es));
+      setNav("home");
+      void persist(env, null);
+      if (replaceTargetRef.current) addEnvelopeToBasket(env, null);
+      window.scrollTo({ top: 0 });
+    } catch {
+      setError({
+        code: "NETWORK",
+        detail: lang === "es" ? "Sin conexión para consultar el código." : "Network error while looking up barcode.",
+        retryable: false,
+      });
+    } finally {
+      setBarcodeLoading(false);
+    }
   }
 
   /* Scan */
@@ -341,8 +363,9 @@ export default function ScannerApp() {
           setEnvelope(e);
           setNeedPhoto((prev) => deriveNeedPhoto(prev, e.result.es));
           setScanningState(null);
+          setNav("home");
           void persist(e, photos[0]?.thumb ?? null);
-          addToBasket(e, photos[0]?.thumb ?? null);
+          if (replaceTargetRef.current) addEnvelopeToBasket(e, photos[0]?.thumb ?? null);
         },
         onError: (e) => {
           if (runIdRef.current !== runId) return;
@@ -375,7 +398,11 @@ export default function ScannerApp() {
     setScanningState({ mode: "demo", demoId, previewUrl: null, count: 1, adding: false });
 
     await streamScan(
-      { mode: "demo", demoId },
+      {
+        mode: "demo",
+        demoId,
+        ...(profileFlags ? { profileFlags } : {}),
+      },
       {
         onStage: (e) => {
           if (runIdRef.current !== runId) return;
@@ -390,8 +417,8 @@ export default function ScannerApp() {
           setEnvelope(e);
           setNeedPhoto(null);
           setScanningState(null);
+          setNav("home");
           void persist(e, null);
-          addToBasket(e, null);
         },
         onError: (e) => {
           if (runIdRef.current !== runId) return;
@@ -418,8 +445,7 @@ export default function ScannerApp() {
   }
 
   async function handleFiles(files: File[], opts: { append: boolean }) {
-    if (files.length === 0) return;
-    if (scanningRef.current || preparingRef.current) return;
+    if (files.length === 0 || scanningRef.current || preparingRef.current) return;
     preparingRef.current = true;
     setPreparing(true);
     try {
@@ -497,58 +523,36 @@ export default function ScannerApp() {
   }
 
   const demoDeepLinkRef = useRef(false);
-
-  // Deep-link ?demo=<id>: dispara un ejemplo completo (útil para probar y compartir).
   useEffect(() => {
     if (demoDeepLinkRef.current) return;
     let id: string | null = null;
-    try {
-      id = new URLSearchParams(window.location.search).get("demo");
-    } catch {
-      id = null;
-    }
+    try { id = new URLSearchParams(window.location.search).get("demo"); } catch { id = null; }
     if (!id) return;
     demoDeepLinkRef.current = true;
     void runDemo(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (!health || healthError || autoCameraTriedRef.current) return;
-    if (demoDeepLinkRef.current) return;
+    if (!health || healthError || autoCameraTriedRef.current || demoDeepLinkRef.current) return;
     autoCameraTriedRef.current = true;
     let forced = false;
-    try {
-      forced = new URLSearchParams(window.location.search).get("scan") === "1";
-    } catch {
-      forced = false;
-    }
-    if (forced || (isMobileLike() && health.aiConfigured)) {
-      openCameraFor(null);
-    }
+    try { forced = new URLSearchParams(window.location.search).get("scan") === "1"; } catch { forced = false; }
+    if (forced) openCameraFor(null);
   }, [health, healthError]);
 
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      if (cameraOpenRef.current || scanningRef.current) return;
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      const files: File[] = [];
-      for (const it of Array.from(items)) {
-        if (it.kind === "file" && it.type.startsWith("image/")) {
-          const f = it.getAsFile();
-          if (f) files.push(f);
-        }
-      }
-      if (files.length > 0) {
-        e.preventDefault();
-        void handleFiles(files, { append: envelopeRef.current !== null });
-      }
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, []);
+  /* Navigation & actions */
+  function navigate(tab: NavKey) {
+    setSheet(null);
+    setError(null);
+    if (tab === "home" && nav === "home" && envelope) {
+      goHome();
+      return;
+    }
+    setNav(tab);
+    window.scrollTo({ top: 0 });
+  }
 
-  /* UI Actions */
   function goHome() {
     cancelScan();
     resetPhotos();
@@ -556,7 +560,7 @@ export default function ScannerApp() {
     setNeedPhoto(null);
     setSheet(null);
     setError(null);
-    setHistoryOpen(false);
+    setNav("home");
     window.scrollTo({ top: 0 });
   }
 
@@ -573,132 +577,62 @@ export default function ScannerApp() {
     else void runLive(action.photos, action.barcode, action.adding);
   }
 
-  function demoFromError() {
-    setError(null);
-    void runDemo("granola");
-  }
-
-  function openProfile() {
-    setSheet({ kind: "profile" });
-  }
-
-  /* Render */
   if (sheet) lastSheetRef.current = sheet;
   const shownSheet = sheet ?? lastSheetRef.current;
   const activeResult = envelope ? envelope.result[lang] : null;
   const sheetHead = shownSheet && activeResult ? sheetHeader(shownSheet, activeResult, t) : null;
 
   const busy = Boolean(scanning) || preparing;
-  const canRetryRadar =
-    envelope !== null && !envelope.meta.demo && photosRef.current.length > 0 ? retryRadar : undefined;
+  const headerStatus: "live" | "demo" | "offline" = !online ? "offline" : health?.aiConfigured ? "live" : "demo";
+  const inCart = Boolean(
+    envelope && basket.some((b) => b.title === envelope.result[lang].product_identity.name || (envelope.result.es.product_identity.barcode && b.id.startsWith(envelope.result.es.product_identity.barcode))),
+  );
 
   return (
     <>
       <DesignTokens />
       <IntroSplash hidden={cameraOpen} />
-      <div aria-hidden="true">
-        <div className="pls-orb pls-orb-a" />
-        <div className="pls-orb pls-orb-b" />
-        <div className="pls-orb pls-orb-c" />
-      </div>
-      <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", minHeight: "100dvh" }}>
-        {!cameraOpen && !scanning ? (
-          <Header
-            historyCount={history.length}
-            onHome={goHome}
-            onOpenHistory={openHistory}
-            onOpenProfile={openProfile}
-          />
-        ) : null}
-
-        {/* Barra de modo siempre visible: deja claro qué hace la app ahora */}
-        {!cameraOpen && !scanning ? (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 6,
-              padding: "10px 16px 2px",
-            }}
-          >
-            <div
-              role="tablist"
-              aria-label="Modo de uso"
-              style={{
-                display: "flex",
-                gap: 4,
-                padding: 4,
-                borderRadius: 9999,
-                background: "rgba(255,255,255,0.05)",
-                border: "1px solid rgba(248,255,251,0.10)",
-              }}
-            >
-              <button
-                role="tab"
-                aria-selected={!supermarketMode}
-                onClick={() => setSupermarketMode(false)}
-                style={{
-                  padding: "7px 16px",
-                  borderRadius: 9999,
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  color: !supermarketMode ? "#05230f" : "#9fd8c2",
-                  background: !supermarketMode ? "linear-gradient(135deg,#6dff9f,#2fd07a)" : "transparent",
-                }}
-              >
-                Análisis
-              </button>
-              <button
-                role="tab"
-                aria-selected={supermarketMode}
-                onClick={() => setSupermarketMode(true)}
-                style={{
-                  padding: "7px 16px",
-                  borderRadius: 9999,
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  color: supermarketMode ? "#05230f" : "#9fd8c2",
-                  background: supermarketMode ? "linear-gradient(135deg,#6dff9f,#2fd07a)" : "transparent",
-                }}
-              >
-                Carrito
-              </button>
-            </div>
-            <span style={{ fontSize: 11.5, color: "#8ab9a8", textAlign: "center" }}>
-              {supermarketMode
-                ? "Modo carrito: cada escaneo se suma a tu canasta del súper."
-                : "Modo análisis: compara y entiende cada producto, sin tocar la canasta."}
-            </span>
-          </div>
-        ) : null}
-
-        {!online ? (
-          <div role="status" style={{
-            background: "rgba(255,191,61,0.1)", borderBottom: "1px solid #ffbf3d",
-            padding: "10px 16px", textAlign: "center", fontSize: 12.5, color: "#ffbf3d",
-            display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-          }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" style={{ flexShrink: 0 }}>
-              <path d="M1 1l22 22M21 1l-22 22M6.5 13 4 13M17 13h2.5M6.5 11 4 11M17 11h2.5M5 21 4 21M19 21h1M5 3 4 3M19 3h1"/>
-            </svg>
-            <span><strong>Sin conexión.</strong> Algunas funciones no están disponibles.</span>
-          </div>
-        ) : null}
+      <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", minHeight: "100dvh", background: "var(--bg)" }}>
+        {!cameraOpen && !scanning && <Header status={headerStatus} onHome={goHome} />}
 
         <AnimatePresence mode="wait" initial={false}>
-          {envelope ? (
-            <motion.div
-              key="result"
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-            >
+          {nav === "cart" ? (
+            <motion.div key="cart" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
+              <CartView
+                items={basket}
+                onScan={() => openCameraFor(null)}
+                onReplace={replaceInBasket}
+                onRemove={removeFromBasket}
+                onClear={() => {
+                  setBasket([]);
+                  saveBasket([]);
+                }}
+              />
+            </motion.div>
+          ) : nav === "history" ? (
+            <motion.div key="history" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
+              <HistoryView
+                records={history}
+                onOpenRecord={openRecord}
+                onDelete={(id) => void removeRecord(id)}
+                onClear={() => void wipeHistory()}
+                onScan={() => openCameraFor(null)}
+              />
+            </motion.div>
+          ) : nav === "profile" ? (
+            <motion.main key="profile" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} style={{ maxWidth: 760, width: "100%", margin: "0 auto", padding: "18px 16px 120px" }}>
+              <ProfilePanel
+                onProfileChange={(flags) => setProfileFlags(flags)}
+                onDataCleared={() => {
+                  setHistory([]);
+                  setBasket([]);
+                  setProfileFlags(null);
+                  showToast(lang === "es" ? "Datos locales borrados" : "Local data cleared");
+                }}
+              />
+            </motion.main>
+          ) : envelope ? (
+            <motion.div key="result" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
               <ResultView
                 envelope={envelope}
                 needPhoto={needPhoto}
@@ -708,31 +642,25 @@ export default function ScannerApp() {
                 onNewScan={goHome}
                 onTakePhoto={openCameraFor}
                 onAddFiles={(files) => void handleFiles(files, { append: true })}
-                onRetryRadar={canRetryRadar}
-                inCart={supermarketMode}
-                onOpenBasket={() => setBasketOpen(true)}
+                onRetryRadar={envelope && !envelope.meta.demo && photosRef.current.length > 0 ? retryRadar : undefined}
+                inCart={inCart}
+                onAddToCart={() => addEnvelopeToBasket(envelope, photosRef.current[0]?.thumb ?? null)}
+                onOpenBasket={() => navigate("cart")}
               />
             </motion.div>
           ) : (
-            <motion.div
-              key="home"
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-            >
+            <motion.div key="home" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
               <HomeView
                 health={health}
                 healthError={healthError}
                 onRetryHealth={() => void loadHealth()}
                 onOpenCamera={(g) => openCameraFor(g ?? null)}
                 onPickFiles={(files) => void handleFiles(files, { append: false })}
+                onBarcodeLookup={(code) => void lookupBarcode(code)}
+                barcodeLoading={barcodeLoading}
                 onDemo={(demoId) => void runDemo(demoId)}
-                onSupermarket={() => {
-                  setSupermarketMode(true);
-                  openCameraFor(null);
-                }}
-                supermarketOn={supermarketMode}
+                recentHistory={history}
+                onOpenRecord={openRecord}
                 busy={busy}
                 preparing={preparing}
               />
@@ -740,81 +668,16 @@ export default function ScannerApp() {
           )}
         </AnimatePresence>
 
-        {!cameraOpen && !scanning ? (
+        {!cameraOpen && !scanning && (
           <BottomNav
-            active={historyOpen ? "history" : "home"}
-            historyCount={history.length}
-            onHome={goHome}
+            active={nav}
+            onNavigate={navigate}
             onScan={() => openCameraFor(null)}
-            onHistory={openHistory}
+            cartCount={basket.length}
+            historyCount={history.length}
+            lang={lang}
           />
-        ) : null}
-
-        {/* Indicador de modo carrito activo (aún sin productos) */}
-        {!cameraOpen && !scanning && supermarketMode && basket.length === 0 ? (
-          <div
-            style={{
-              position: "fixed",
-              left: 16,
-              bottom: "calc(env(safe-area-inset-bottom, 0px) + 92px)",
-              zIndex: 69,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "8px 14px",
-              borderRadius: 9999,
-              border: "1px solid rgba(94,255,148,0.35)",
-              background: "rgba(10,31,26,0.9)",
-              color: "#5eff94",
-              fontSize: 12,
-              fontWeight: 700,
-            }}
-          >
-            <ShoppingBasket size={14} strokeWidth={2.4} />
-            Carrito activo
-          </div>
-        ) : null}
-
-        {/* Chip flotante de la canasta (modo supermercado) */}
-        {!cameraOpen && !scanning && supermarketMode && basket.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => setBasketOpen(true)}
-            style={{
-              position: "fixed",
-              right: 16,
-              bottom: "calc(env(safe-area-inset-bottom, 0px) + 92px)",
-              zIndex: 69,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "10px 16px",
-              borderRadius: 9999,
-              border: "1px solid rgba(94,255,148,0.4)",
-              background: "linear-gradient(135deg, #6dff9f, #2fd07a)",
-              color: "#05230f",
-              fontSize: 13,
-              fontWeight: 800,
-              cursor: "pointer",
-              boxShadow: "0 14px 30px -12px rgba(94,255,148,0.7)",
-            }}
-          >
-            <ShoppingBasket size={16} strokeWidth={2.4} />
-            Canasta ({basket.length})
-          </button>
-        ) : null}
-
-        <BasketSheet
-          open={basketOpen}
-          onClose={() => setBasketOpen(false)}
-          items={basket}
-          onClear={() => {
-            setBasket([]);
-            saveBasket([]);
-          }}
-          onReplace={replaceInBasket}
-          onRemove={removeFromBasket}
-        />
+        )}
 
         <CameraView
           open={cameraOpen}
@@ -825,7 +688,7 @@ export default function ScannerApp() {
           onUpload={onCameraUpload}
         />
 
-        {scanning ? (
+        {scanning && (
           <ScanOverlay
             key="scan"
             scanning={scanning}
@@ -833,7 +696,7 @@ export default function ScannerApp() {
             partials={partials}
             onCancel={cancelScan}
           />
-        ) : null}
+        )}
 
         <ErrorDialog
           error={error}
@@ -841,54 +704,36 @@ export default function ScannerApp() {
           hasResult={Boolean(envelope) && error !== null}
           onRetry={retryFromError}
           onDismiss={() => setError(null)}
-          onTryDemo={demoFromError}
+          onTryDemo={() => {
+            setError(null);
+            void runDemo("granola");
+          }}
         />
 
-        <Sheet
-          open={sheet !== null}
-          onClose={() => setSheet(null)}
-          title={sheetHead?.title ?? ""}
-          eyebrow={sheetHead?.eyebrow}
-        >
-          {shownSheet && envelope ? (
-            <SheetContents
-              sheet={shownSheet}
-              result={envelope.result[lang]}
-              meta={envelope.meta}
-            />
-          ) : null}
+        <Sheet open={sheet !== null} onClose={() => setSheet(null)} title={sheetHead?.title ?? ""} eyebrow={sheetHead?.eyebrow}>
+          {shownSheet && envelope && (
+            <SheetContents sheet={shownSheet} result={envelope.result[lang]} meta={envelope.meta} />
+          )}
         </Sheet>
 
-        <HistorySheet
-          open={historyOpen}
-          onClose={() => setHistoryOpen(false)}
-          records={history}
-          onOpenRecord={openRecord}
-          onDelete={(id) => void removeRecord(id)}
-          onClear={() => void wipeHistory()}
-        />
-
-        <div style={{ pointerEvents: "none", position: "fixed", bottom: "max(20px,env(safe-area-inset-bottom))", left: 0, right: 0, zIndex: 78, display: "flex", justifyContent: "center", padding: "0px 16px" }}>
-          {notice && (
+        <div style={{ pointerEvents: "none", position: "fixed", bottom: "max(88px, calc(env(safe-area-inset-bottom) + 84px))", left: 0, right: 0, zIndex: 80, display: "flex", justifyContent: "center", padding: "0 16px" }}>
+          {(notice || toastText) && (
             <motion.div
-              key="notice"
-              initial={{ opacity: 0, y: 14, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.97 }}
-              transition={{ type: "spring", stiffness: 420, damping: 32 }}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
               style={{
-                display: "flex", alignItems: "center", gap: 10,
-                padding: "10px 16px", borderRadius: 9999,
-                background: "rgba(255,191,61,0.14)", border: "1px solid #ffbf3d",
-                color: "#ffbf3d", fontSize: 13, fontWeight: 500,
-                maxWidth: "90vw", boxShadow: "0 12px 32px rgba(0,0,0,0.24)",
+                padding: "9px 16px",
+                borderRadius: 9999,
+                background: "var(--bg-elev)",
+                border: "1px solid var(--accent)",
+                color: "var(--ink)",
+                fontSize: 12.5,
+                fontWeight: 650,
+                boxShadow: "0 10px 28px rgba(0,0,0,0.35)",
               }}
               role="status"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" style={{ flexShrink: 0 }}>
-                <path d="M12 9v4M12 17h.01"/>
-              </svg>
-              <span style={{ minWidth: 0 }}>{t(notice)}</span>
+              {toastText ?? (notice ? t(notice) : "")}
             </motion.div>
           )}
         </div>

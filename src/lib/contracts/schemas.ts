@@ -347,6 +347,9 @@ export const ProductIdentitySchema = z
     barcode: nullableString,
     net_content: nullableString,
     image_url: nullableString.optional(),
+    brand_logo_url: nullableString.optional(),
+    image_source: z.enum(["off", "upcitemdb", "none"]).optional(),
+    brand_logo_source: z.enum(["wikimedia", "domain_icon", "none"]).optional(),
     verified_via: VerifiedViaSchema,
   })
   .strict();

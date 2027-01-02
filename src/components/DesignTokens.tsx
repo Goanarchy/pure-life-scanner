@@ -30,9 +30,37 @@ export function DesignTokens() {
         --shadow:0 8px 24px rgba(0,0,0,0.2);--shadow-lg:0 16px 48px rgba(0,0,0,0.28);
         --transition:180ms cubic-bezier(0.22,1,0.36,1);
       }
-      @media (prefers-color-scheme:dark){html{color-scheme:dark}}
+      html[data-theme="ivory"]{background:#f4f3ee;color:#11201a}
+      html[data-theme="ivory"] body{background:#f4f3ee;background-image:radial-gradient(900px 420px at 50% -6%,rgba(47,143,91,0.10),transparent 60%);color:#11201a}
+      html[data-theme="ivory"]{
+        --bg:#f4f3ee;--bg-elev:#ffffff;--surface:#eceae3;--surface-2:#e2e0d7;--surface-3:#d6d3c8;
+        --glass:rgba(17,32,26,0.04);--glass-strong:rgba(255,255,255,0.92);--scrim:rgba(17,32,26,0.45);
+        --ink:#11201a;--ink-muted:#44544d;--ink-faint:#6b7a73;
+        --stroke:rgba(17,32,26,0.10);--stroke-strong:rgba(17,32,26,0.22);
+        --accent:#1a8f52;--accent-ink:#ffffff;--accent-soft:rgba(26,143,82,0.12);
+        --botanical:#1a8f52;--botanical-soft:rgba(26,143,82,0.12);
+        --crimson:#cc3342;--crimson-soft:rgba(204,51,66,0.12);
+        --amber:#b87400;--amber-soft:rgba(184,116,0,0.12);
+        --cyan:#0e7a96;--cyan-soft:rgba(14,122,150,0.12);
+        --canvas:#f4f3ee;--surface-1:#ffffff;
+      }
+      @media (prefers-color-scheme:dark){html:not([data-theme="ivory"]){color-scheme:dark}}
       html{background:#0a1f1a;color:#f8fffb;overflow-x:clip;-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-      @media (prefers-color-scheme:dark){html{color-scheme:dark}}
+      html[data-theme="ivory"]{background:#f4f3ee;color:#11201a}
+      html[data-theme="ivory"] body{background:#f4f3ee;background-image:radial-gradient(900px 420px at 50% -6%,rgba(47,143,91,0.10),transparent 60%);color:#11201a}
+      html[data-theme="ivory"]{
+        --bg:#f4f3ee;--bg-elev:#ffffff;--surface:#eceae3;--surface-2:#e2e0d7;--surface-3:#d6d3c8;
+        --glass:rgba(17,32,26,0.04);--glass-strong:rgba(255,255,255,0.92);--scrim:rgba(17,32,26,0.45);
+        --ink:#11201a;--ink-muted:#44544d;--ink-faint:#6b7a73;
+        --stroke:rgba(17,32,26,0.10);--stroke-strong:rgba(17,32,26,0.22);
+        --accent:#1a8f52;--accent-ink:#ffffff;--accent-soft:rgba(26,143,82,0.12);
+        --botanical:#1a8f52;--botanical-soft:rgba(26,143,82,0.12);
+        --crimson:#cc3342;--crimson-soft:rgba(204,51,66,0.12);
+        --amber:#b87400;--amber-soft:rgba(184,116,0,0.12);
+        --cyan:#0e7a96;--cyan-soft:rgba(14,122,150,0.12);
+        --canvas:#f4f3ee;--surface-1:#ffffff;
+      }
+      @media (prefers-color-scheme:dark){html:not([data-theme="ivory"]){color-scheme:dark}}
       body{margin:0;min-height:100dvh;overflow-x:clip;background:#0a1f1a;background-image:radial-gradient(1100px 520px at 50% -8%,rgba(94,255,148,0.10),transparent 62%),radial-gradient(760px 420px at 100% 12%,rgba(61,214,255,0.06),transparent 60%);background-attachment:fixed;color:#f8fffb;font-family:var(--font-body,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overscroll-behavior-y:none}
       /* Jerarquía tipográfica con las fuentes Google ya cargadas */
       h1,h2,h3{font-family:var(--font-display,inherit);letter-spacing:-0.025em;line-height:1.15}

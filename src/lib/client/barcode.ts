@@ -1,30 +1,57 @@
-/** Detección de código de barras sobre una imagen fija (BarcodeDetector nativo + html5-qrcode). */
+/**
+ * Detección de código de barras de próxima generación:
+ * - Usa BarcodeDetector nativo (hardware-accelerated) en Chrome Android.
+ * - Fallback automático a `barcode-detector/ponyfill` (zxing-wasm en C++) en iOS Safari / Firefox / Desktop.
+ */
+
+const FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39"] as const;
 
 function cleanGtin(raw: string | undefined | null): string | null {
   const digits = (raw ?? "").replace(/\D/g, "");
   return /^\d{8,14}$/.test(digits) ? digits : null;
 }
 
-interface NativeDetector {
+interface DetectorLike {
   detect(source: ImageBitmapSource): Promise<{ rawValue?: string }[]>;
 }
 
-export async function detectBarcodeFromBlob(blob: Blob): Promise<string | null> {
-  const w = window as unknown as {
-    BarcodeDetector?: new (opts?: { formats?: string[] }) => NativeDetector;
-  };
+let detectorPromise: Promise<DetectorLike | null> | null = null;
 
-  if (typeof w.BarcodeDetector === "function") {
+async function getBarcodeDetector(): Promise<DetectorLike | null> {
+  if (detectorPromise) return detectorPromise;
+  detectorPromise = (async () => {
+    const w = window as unknown as {
+      BarcodeDetector?: new (opts?: { formats?: string[] }) => DetectorLike;
+    };
+    if (typeof w.BarcodeDetector === "function") {
+      try {
+        return new w.BarcodeDetector({ formats: [...FORMATS] });
+      } catch {
+        // Fallback al ponyfill WASM
+      }
+    }
     try {
-      const detector = new w.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+      const mod = await import("barcode-detector/ponyfill");
+      return new mod.BarcodeDetector({ formats: [...FORMATS] }) as unknown as DetectorLike;
+    } catch {
+      return null;
+    }
+  })();
+  return detectorPromise;
+}
+
+export async function detectBarcodeFromBlob(blob: Blob): Promise<string | null> {
+  try {
+    const detector = await getBarcodeDetector();
+    if (detector) {
       const codes = await detector.detect(blob);
       for (const c of codes) {
         const digits = cleanGtin(c.rawValue);
         if (digits) return digits;
       }
-    } catch {
-      // continúa con el fallback
     }
+  } catch {
+    // Fallback abajo si el blob no pudo decodificarse
   }
 
   try {
@@ -59,42 +86,40 @@ export async function detectBarcodeFromBlob(blob: Blob): Promise<string | null> 
   }
 }
 
-/** Bucle ligero de detección en vivo (si el navegador soporta BarcodeDetector). */
+/**
+ * Bucle ligero de detección en vivo sin copiar frames 4K a canvas.
+ * Funciona nativo en Chrome Android y con zxing-wasm en iOS/Desktop.
+ */
 export function createLiveBarcodeLoop(
   video: HTMLVideoElement,
   onCode: (digits: string) => void,
 ): () => void {
-  const w = window as unknown as {
-    BarcodeDetector?: new (opts?: { formats?: string[] }) => NativeDetector;
-  };
-  if (typeof w.BarcodeDetector !== "function") return () => undefined;
-  let detector: NativeDetector;
-  try {
-    detector = new w.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
-  } catch {
-    return () => undefined;
-  }
   let stopped = false;
   let timer: number | null = null;
-  const tick = async () => {
-    if (stopped) return;
-    if (video.readyState >= 2 && video.videoWidth > 0) {
-      try {
-        const codes = await detector.detect(video);
-        for (const c of codes) {
-          const digits = cleanGtin(c.rawValue);
-          if (digits) {
-            onCode(digits);
-            break;
+
+  void getBarcodeDetector().then((detector) => {
+    if (!detector || stopped) return;
+    const tick = async () => {
+      if (stopped) return;
+      if (video.readyState >= 2 && video.videoWidth > 0) {
+        try {
+          const codes = await detector.detect(video);
+          for (const c of codes) {
+            const digits = cleanGtin(c.rawValue);
+            if (digits) {
+              onCode(digits);
+              break;
+            }
           }
+        } catch {
+          // frame no disponible; se reintenta
         }
-      } catch {
-        // frame no disponible; se reintenta
       }
-    }
-    if (!stopped) timer = window.setTimeout(tick, 380);
-  };
-  timer = window.setTimeout(tick, 450);
+      if (!stopped) timer = window.setTimeout(tick, 320);
+    };
+    timer = window.setTimeout(tick, 300);
+  });
+
   return () => {
     stopped = true;
     if (timer !== null) window.clearTimeout(timer);

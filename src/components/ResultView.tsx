@@ -32,6 +32,7 @@ interface ResultViewProps {
   onAddFiles: (files: File[]) => void;
   onRetryRadar?: () => void;
   inCart?: boolean;
+  onAddToCart?: () => void;
   onOpenBasket?: () => void;
 }
 
@@ -44,7 +45,7 @@ const EXPLAIN_TEXTS = {
   radar: "Alertas de seguridad, restricciones por país y estudios recientes. Toca para ver detalles y fuente.",
 };
 
-export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpenSheet, onNewScan, onTakePhoto, onAddFiles, onRetryRadar, inCart, onOpenBasket }: ResultViewProps) {
+export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpenSheet, onNewScan, onTakePhoto, onAddFiles, onRetryRadar, inCart, onAddToCart, onOpenBasket }: ResultViewProps) {
   const { lang } = usePrefs();
   const [tab, setTab] = useState<TabId>("overview");
   const [explainOpen, setExplainOpen] = useState<string | null>(null);
@@ -93,7 +94,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-      style={{ minHeight: "100dvh", background: "#0a1f1a", paddingBottom: 100 }}
+      style={{ minHeight: "100dvh", background: "var(--bg)", paddingBottom: 100 }}
     >
       <input
         ref={addInputRef}
@@ -180,6 +181,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
             <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
               <ProductImageAnimated
                 src={id.image_url}
+                brandLogoUrl={id.brand_logo_url}
                 alt={id.brand || resultTitle(result)}
                 fallbackLetter={(id.brand || resultTitle(result) || "?").slice(0, 1).toUpperCase()}
                 size={112}
@@ -189,7 +191,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
                   {meta.demo && <Chip variant="info" size="sm">Demo</Chip>}
                   {isProvisional && <Chip variant="warning" size="sm">Datos incompletos</Chip>}
                 </div>
-                <h1 className="pls-display" style={{ fontSize: "clamp(22px,5.4vw,30px)", fontWeight: 750, color: "#f8fffb", marginBottom: 8 }}>
+                <h1 className="pls-display" style={{ fontSize: "clamp(22px,5.4vw,30px)", fontWeight: 750, color: "var(--ink)", marginBottom: 8 }}>
                   {resultTitle(result)}
                 </h1>
                 {id.brand && (
@@ -203,14 +205,31 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
                     No logramos identificar el producto, pero analizamos todo lo que se lee en la etiqueta.
                   </div>
                 )}
-                {inCart && (
-                  <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8 }}>
-                    <Chip variant="success" size="sm">En tu canasta</Chip>
-                    {onOpenBasket && (
-                      <Button variant="ghost" size="sm" onClick={onOpenBasket} style={{ fontSize: 12, color: "#9fd8c2", padding: 0 }}>
-                        Ver canasta
+                <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {inCart ? (
+                    <>
+                      <Chip variant="success" size="sm">En tu carrito</Chip>
+                      {onOpenBasket && (
+                        <Button variant="ghost" size="sm" onClick={onOpenBasket} style={{ fontSize: 12, color: "var(--accent)", padding: 0 }}>
+                          Ver carrito
+                        </Button>
+                      )}
+                    </>
+                  ) : (
+                    onAddToCart && (
+                      <Button variant="secondary" size="sm" onClick={onAddToCart} style={{ fontSize: 12 }}>
+                        + Añadir al carrito
                       </Button>
-                    )}
+                    )
+                  )}
+                </div>
+                {meta.dataSources && (
+                  <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: 5 }}>
+                    {meta.dataSources.off && <Chip variant="info" size="sm">OFF</Chip>}
+                    {meta.dataSources.upcitemdb && <Chip variant="info" size="sm">UPCitemdb</Chip>}
+                    {meta.dataSources.usda && <Chip variant="info" size="sm">USDA</Chip>}
+                    {meta.dataSources.brandLogo !== "none" && <Chip variant="success" size="sm">Logo</Chip>}
+                    {meta.dataSources.openfda && <Chip variant="warning" size="sm">openFDA</Chip>}
                   </div>
                 )}
               </div>
@@ -252,7 +271,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.09em", textTransform: "uppercase", color: currentTone.text, marginBottom: 4 }}>
                   Puntaje global
                 </div>
-                <div style={{ fontSize: 17, fontWeight: 700, color: "#f8fffb", marginBottom: 8 }}>{v.grade_label}</div>
+                <div style={{ fontSize: 17, fontWeight: 700, color: "var(--ink)", marginBottom: 8 }}>{v.grade_label}</div>
                 <Button
                   variant="ghost"
                   size="sm"

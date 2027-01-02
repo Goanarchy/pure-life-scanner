@@ -1,24 +1,34 @@
 "use client";
 
 import { motion } from "motion/react";
-import { Home, History, ScanLine } from "lucide-react";
+import { Home, ShoppingBasket, History, User, ScanLine } from "lucide-react";
 
-export type NavKey = "home" | "history";
+export type NavKey = "home" | "cart" | "history" | "profile";
 
 interface BottomNavProps {
   active: NavKey;
-  onHome: () => void;
+  onNavigate: (tab: NavKey) => void;
   onScan: () => void;
-  onHistory: () => void;
+  cartCount?: number;
   historyCount?: number;
+  lang?: "es" | "en";
 }
 
 /**
- * Dock inferior simétrico: Inicio a la izquierda, HISTORIA a la derecha y el
- * botón de foto (FAB) centrado en su muesca. Barra sólida con hairline superior,
- * sin píldora flotada ni grupos desordenados.
+ * Dock inferior nativo de 5 ranuras:
+ * Inicio · Carrito · [Escanear FAB] · Historial · Perfil
+ * Adaptable a tema oscuro (emerald obsidian) y claro (ivory).
  */
-export function BottomNav({ active, onHome, onScan, onHistory, historyCount = 0 }: BottomNavProps) {
+export function BottomNav({
+  active,
+  onNavigate,
+  onScan,
+  cartCount = 0,
+  historyCount = 0,
+  lang = "es",
+}: BottomNavProps) {
+  const es = lang === "es";
+
   const slot = (on: boolean): React.CSSProperties => ({
     display: "flex",
     flexDirection: "column",
@@ -26,19 +36,64 @@ export function BottomNav({ active, onHome, onScan, onHistory, historyCount = 0 
     justifyContent: "center",
     gap: 3,
     flex: 1,
-    padding: "8px 0 6px",
+    minWidth: 0,
+    padding: "8px 2px 6px",
     border: "none",
     background: "transparent",
-    color: on ? "#5eff94" : "#7fa99a",
-    fontSize: 10.5,
-    fontWeight: 700,
-    letterSpacing: "0.05em",
+    color: on ? "var(--accent)" : "var(--ink-faint)",
+    fontSize: 10,
+    fontWeight: on ? 750 : 600,
+    letterSpacing: "0.02em",
     cursor: "pointer",
     position: "relative",
+    transition: "color 160ms ease",
   });
 
+  const badge = (count: number, highlight = false) =>
+    count > 0 ? (
+      <span
+        style={{
+          position: "absolute",
+          top: 3,
+          right: "18%",
+          minWidth: 16,
+          height: 16,
+          borderRadius: 9999,
+          background: highlight ? "var(--amber)" : "var(--accent)",
+          color: "#062014",
+          fontSize: 9,
+          fontWeight: 800,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "0 4px",
+          fontVariantNumeric: "tabular-nums",
+          boxShadow: "0 2px 6px rgba(0,0,0,0.28)",
+        }}
+      >
+        {count > 9 ? "9+" : count}
+      </span>
+    ) : null;
+
+  const activeBar = (on: boolean) =>
+    on ? (
+      <motion.span
+        layoutId="pls-nav-indicator"
+        transition={{ type: "spring", stiffness: 380, damping: 30 }}
+        style={{
+          position: "absolute",
+          top: 0,
+          width: 24,
+          height: 3,
+          borderRadius: 9999,
+          background: "var(--accent)",
+        }}
+      />
+    ) : null;
+
   return (
-    <div
+    <nav
+      aria-label={es ? "Navegación principal" : "Main navigation"}
       style={{
         position: "fixed",
         left: 0,
@@ -48,38 +103,46 @@ export function BottomNav({ active, onHome, onScan, onHistory, historyCount = 0 
         display: "flex",
         alignItems: "stretch",
         justifyContent: "space-between",
-        paddingTop: 6,
-        paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 8px)",
-        paddingLeft: 24,
-        paddingRight: 24,
-        background: "linear-gradient(180deg, rgba(10,31,26,0.97) 0%, rgba(7,22,18,0.99) 100%)",
-        borderTop: "1px solid rgba(94,255,148,0.14)",
-        boxShadow: "0 -14px 34px -18px rgba(0,0,0,0.8)",
+        paddingTop: 4,
+        paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 6px)",
+        paddingLeft: 8,
+        paddingRight: 8,
+        background: "var(--bg-elev)",
+        borderTop: "1px solid var(--stroke)",
+        boxShadow: "0 -10px 30px -18px rgba(0,0,0,0.55)",
       }}
     >
-      <button type="button" onClick={onHome} style={slot(active === "home")} aria-label="Inicio">
-        <Home size={21} strokeWidth={2} />
-        <span>Inicio</span>
+      <button type="button" onClick={() => onNavigate("home")} style={slot(active === "home")} aria-current={active === "home" ? "page" : undefined}>
+        {activeBar(active === "home")}
+        <Home size={20} strokeWidth={active === "home" ? 2.4 : 1.9} />
+        <span>{es ? "Inicio" : "Home"}</span>
       </button>
 
-      {/* Muesca central para la foto */}
-      <div style={{ width: 88, flexShrink: 0, position: "relative" }}>
+      <button type="button" onClick={() => onNavigate("cart")} style={slot(active === "cart")} aria-current={active === "cart" ? "page" : undefined}>
+        {activeBar(active === "cart")}
+        <ShoppingBasket size={20} strokeWidth={active === "cart" ? 2.4 : 1.9} />
+        {badge(cartCount, true)}
+        <span>{es ? "Carrito" : "Cart"}</span>
+      </button>
+
+      {/* Botón óptico central de escaneo */}
+      <div style={{ width: 74, flexShrink: 0, position: "relative" }}>
         <motion.button
           type="button"
           onClick={onScan}
-          whileTap={{ scale: 0.92 }}
-          aria-label="Escanear"
+          whileTap={{ scale: 0.91 }}
+          aria-label={es ? "Escanear producto" : "Scan product"}
           style={{
             position: "absolute",
             left: "50%",
-            top: -26,
+            top: -24,
             transform: "translateX(-50%)",
-            width: 66,
-            height: 66,
-            borderRadius: 9999,
-            border: "4px solid #071612",
-            background: "linear-gradient(135deg, #6dff9f, #2fd07a)",
-            boxShadow: "0 14px 30px -10px rgba(94,255,148,0.7), inset 0 1px 0 rgba(255,255,255,0.5)",
+            width: 60,
+            height: 60,
+            borderRadius: 20,
+            border: "3px solid var(--bg)",
+            background: "linear-gradient(135deg, #6dff9f 0%, #24c971 100%)",
+            boxShadow: "0 12px 26px -10px rgba(66,245,138,0.68), inset 0 1px 0 rgba(255,255,255,0.55)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -87,37 +150,23 @@ export function BottomNav({ active, onHome, onScan, onHistory, historyCount = 0 
             cursor: "pointer",
           }}
         >
-          <ScanLine size={27} strokeWidth={2.4} />
+          <ScanLine size={26} strokeWidth={2.5} />
         </motion.button>
       </div>
 
-      <button type="button" onClick={onHistory} style={slot(active === "history")} aria-label="Historial">
-        <History size={21} strokeWidth={2} />
-        {historyCount > 0 && (
-          <span
-            style={{
-              position: "absolute",
-              top: 4,
-              right: "26%",
-              minWidth: 16,
-              height: 16,
-              borderRadius: 9999,
-              background: "#5eff94",
-              color: "#062815",
-              fontSize: 9,
-              fontWeight: 800,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "0 4px",
-            }}
-          >
-            {historyCount > 9 ? "9+" : historyCount}
-          </span>
-        )}
-        <span>Historial</span>
+      <button type="button" onClick={() => onNavigate("history")} style={slot(active === "history")} aria-current={active === "history" ? "page" : undefined}>
+        {activeBar(active === "history")}
+        <History size={20} strokeWidth={active === "history" ? 2.4 : 1.9} />
+        {badge(historyCount)}
+        <span>{es ? "Historial" : "History"}</span>
       </button>
-    </div>
+
+      <button type="button" onClick={() => onNavigate("profile")} style={slot(active === "profile")} aria-current={active === "profile" ? "page" : undefined}>
+        {activeBar(active === "profile")}
+        <User size={20} strokeWidth={active === "profile" ? 2.4 : 1.9} />
+        <span>{es ? "Perfil" : "Profile"}</span>
+      </button>
+    </nav>
   );
 }
 

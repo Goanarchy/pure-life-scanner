@@ -2,89 +2,74 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { ShieldCheck, Plus, X } from "lucide-react";
-import { Button, Card, Chip } from "./UI";
-import { TripsCalendar } from "./TripsCalendar";
+import { ShieldCheck, Download, Trash2, Check } from "lucide-react";
+import { Button, Card } from "./UI";
+import {
+  clearHistory,
+  clearProfile,
+  getProfile,
+  listHistory,
+  profileToRuleFlags,
+  saveProfile,
+} from "@/lib/client/history";
+import type { ProfileRuleFlags, UserHealthProfile } from "@/lib/contracts/schemas";
+import { usePrefs } from "@/components/providers";
 
-type Scope = "personal" | "family" | "both";
-
-interface Member {
-  id: string;
-  bracket: string;
+interface ProfilePanelProps {
+  onProfileChange?: (flags: ProfileRuleFlags) => void;
+  onDataCleared?: () => void;
 }
 
-interface ProfileState {
-  scope: Scope;
-  ageBracket: string;
-  goals: string[];
-  conditions: string[];
-  allergens: string[];
-  strict: {
-    sodium: boolean;
-    sugar: boolean;
-    caffeine: boolean;
-    colors: boolean;
-    sweeteners: boolean;
+const AGE_OPTIONS: { id: NonNullable<UserHealthProfile["ageBracket"]>; es: string; en: string }[] = [
+  { id: "child_0_3", es: "0–3 años", en: "0–3 yrs" },
+  { id: "child_4_12", es: "4–12 años", en: "4–12 yrs" },
+  { id: "teen_13_17", es: "13–17 años", en: "13–17 yrs" },
+  { id: "adult_18_64", es: "Adulto", en: "Adult" },
+  { id: "senior_65_plus", es: "65+", en: "65+" },
+];
+
+const GOAL_OPTIONS: { id: UserHealthProfile["goals"][number]; es: string; en: string }[] = [
+  { id: "general_wellness", es: "Bienestar", en: "Wellness" },
+  { id: "weight_loss", es: "Control peso", en: "Weight loss" },
+  { id: "performance", es: "Rendimiento", en: "Performance" },
+  { id: "glycemic_control", es: "Glucemia", en: "Glycemic control" },
+  { id: "heart_health", es: "Corazón", en: "Heart health" },
+  { id: "pregnancy", es: "Embarazo", en: "Pregnancy" },
+];
+
+const CONDITION_OPTIONS: { id: UserHealthProfile["conditions"][number]; es: string; en: string }[] = [
+  { id: "hypertension", es: "Hipertensión", en: "Hypertension" },
+  { id: "diabetes", es: "Diabetes", en: "Diabetes" },
+  { id: "insulin_resistance", es: "Resistencia insulina", en: "Insulin resistance" },
+  { id: "celiac", es: "Celiaquía", en: "Celiac" },
+  { id: "pregnancy", es: "Embarazo", en: "Pregnancy" },
+  { id: "kidney_disease", es: "Enfermedad renal", en: "Kidney disease" },
+];
+
+/** Canonical allergen IDs matching scoringCore.ts ALLERGEN_SYNONYMS */
+const ALLERGEN_OPTIONS: { id: string; es: string; en: string }[] = [
+  { id: "peanuts", es: "Cacahuete / Maní", en: "Peanuts" },
+  { id: "tree_nuts", es: "Frutos secos", en: "Tree nuts" },
+  { id: "milk", es: "Leche / Lactosa", en: "Milk / Dairy" },
+  { id: "eggs", es: "Huevo", en: "Eggs" },
+  { id: "gluten", es: "Gluten / Trigo", en: "Gluten / Wheat" },
+  { id: "soy", es: "Soja", en: "Soy" },
+  { id: "fish", es: "Pescado", en: "Fish" },
+  { id: "shellfish", es: "Mariscos", en: "Shellfish" },
+  { id: "sesame", es: "Sésamo", en: "Sesame" },
+];
+
+function emptyProfile(): UserHealthProfile {
+  return {
+    version: 1,
+    ageBracket: "adult_18_64",
+    goals: ["general_wellness"],
+    conditions: [],
+    allergens: [],
+    dietaryRestrictions: [],
+    source: "manual",
+    updatedAt: new Date().toISOString(),
   };
-  members: Member[];
-}
-
-const DEFAULT_PROFILE: ProfileState = {
-  scope: "personal",
-  ageBracket: "adult_18_64",
-  goals: ["general_wellness"],
-  conditions: [],
-  allergens: [],
-  strict: { sodium: false, sugar: false, caffeine: false, colors: false, sweeteners: false },
-  members: [],
-};
-
-const AGE_LABELS: Record<string, string> = {
-  child_0_3: "0–3 años",
-  child_4_12: "4–12 años",
-  teen_13_17: "13–17 años",
-  adult_18_64: "Adulto",
-  senior_65_plus: "65+",
-};
-
-const GOAL_LABELS: Record<string, string> = {
-  weight_loss: "Perder peso",
-  performance: "Rendimiento",
-  glycemic_control: "Glucemia",
-  heart_health: "Corazón",
-  pregnancy: "Embarazo",
-  general_wellness: "Bienestar",
-};
-
-const CONDITION_LABELS: Record<string, string> = {
-  hypertension: "Hipertensión",
-  diabetes: "Diabetes",
-  insulin_resistance: "Resistencia a insulina",
-  celiac: "Celiaquía",
-  pregnancy: "Embarazo",
-  kidney_disease: "Enfermedad renal",
-};
-
-const ALLERGEN_CHOICES = [" Cacahuete", "Frutos secos", "Leche", "Huevo", "Gluten", "Soja", "Pescado", "Marisco", "Sésamo"];
-
-const STRICT_LABELS: Record<keyof ProfileState["strict"], string> = {
-  sodium: "Sodio estricto",
-  sugar: "Azúcar estricto",
-  caffeine: "Cafeína estricta",
-  colors: "Sin colorantes",
-  sweeteners: "Sin edulcorantes",
-};
-
-const KEY = "pls.profile";
-
-function load(): ProfileState {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return DEFAULT_PROFILE;
-    return { ...DEFAULT_PROFILE, ...(JSON.parse(raw) as ProfileState) };
-  } catch {
-    return DEFAULT_PROFILE;
-  }
 }
 
 function toggle<T>(list: T[], value: T): T[] {
@@ -92,173 +77,230 @@ function toggle<T>(list: T[], value: T): T[] {
 }
 
 /**
- * Perfil completo y personalizable: elige alcance (personal / familiar / ambos)
- * y configura cada uno por separado. Se guarda SOLO en el dispositivo.
+ * ProfilePanel v2 — Conectado DIRECTAMENTE a IndexedDB (history.ts).
+ * Cada cambio se guarda al instante y actualiza las reglas activas del escáner.
  */
-export function ProfilePanel() {
-  const [p, setP] = useState<ProfileState>(DEFAULT_PROFILE);
+export function ProfilePanel({ onProfileChange, onDataCleared }: ProfilePanelProps) {
+  const { lang } = usePrefs();
+  const es = lang === "es";
+  const [profile, setProfile] = useState<UserHealthProfile>(emptyProfile);
+  const [savedPulse, setSavedPulse] = useState(false);
 
   useEffect(() => {
-    setP(load());
+    void getProfile().then((stored) => {
+      if (stored) {
+        setProfile({
+          version: 1,
+          ageBracket: stored.ageBracket ?? "adult_18_64",
+          goals: Array.isArray(stored.goals) ? stored.goals : [],
+          conditions: Array.isArray(stored.conditions) ? stored.conditions : [],
+          allergens: Array.isArray(stored.allergens) ? stored.allergens : [],
+          dietaryRestrictions: Array.isArray(stored.dietaryRestrictions) ? stored.dietaryRestrictions : [],
+          source: stored.source ?? "manual",
+          updatedAt: stored.updatedAt ?? new Date().toISOString(),
+        });
+      }
+    });
   }, []);
 
-  const save = (next: ProfileState) => {
-    setP(next);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
-      /* almacenamiento no disponible */
-    }
+  const persist = async (next: UserHealthProfile) => {
+    const stamped = { ...next, updatedAt: new Date().toISOString() };
+    setProfile(stamped);
+    await saveProfile(stamped);
+    onProfileChange?.(profileToRuleFlags(stamped));
+    setSavedPulse(true);
+    window.setTimeout(() => setSavedPulse(false), 1400);
   };
 
-  const showPersonal = p.scope === "personal" || p.scope === "both";
-  const showFamily = p.scope === "family" || p.scope === "both";
+  const exportBackup = async () => {
+    const hist = await listHistory();
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      app: "Pure Life Scanner",
+      profile,
+      historyCount: hist.length,
+      history: hist,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pure-life-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
-  const chip = (on: boolean): React.CSSProperties => ({
-    padding: "7px 12px",
+  const wipeAll = async () => {
+    await clearProfile();
+    await clearHistory();
+    try {
+      localStorage.removeItem("pls.basket");
+      localStorage.removeItem("pls.trips");
+    } catch {
+      // ignore
+    }
+    const fresh = emptyProfile();
+    setProfile(fresh);
+    onProfileChange?.(profileToRuleFlags(null));
+    onDataCleared?.();
+  };
+
+  const chipStyle = (on: boolean): React.CSSProperties => ({
+    padding: "8px 13px",
     borderRadius: 9999,
     fontSize: 12.5,
     fontWeight: 650,
     cursor: "pointer",
-    border: on ? "1px solid #5eff94" : "1px solid rgba(248,255,251,0.14)",
-    background: on ? "rgba(94,255,148,0.14)" : "rgba(255,255,255,0.04)",
-    color: on ? "#5eff94" : "#c4e4d8",
+    border: on ? "1px solid var(--accent)" : "1px solid var(--stroke)",
+    background: on ? "var(--accent-soft)" : "var(--glass)",
+    color: on ? "var(--accent)" : "var(--ink-muted)",
+    transition: "all 150ms ease",
   });
+
+  const activeCount = profile.allergens.length + profile.conditions.length;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {/* Alcance */}
+      {/* Live sync indicator */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 2px" }}>
+        <div>
+          <h2 className="pls-display" style={{ fontSize: 22, fontWeight: 780, color: "var(--ink)", margin: 0 }}>
+            {es ? "Perfil de salud" : "Health profile"}
+          </h2>
+          <p style={{ fontSize: 12.5, color: "var(--ink-faint)", margin: "2px 0 0" }}>
+            {activeCount > 0
+              ? es
+                ? `${activeCount} regla(s) activa(s) en cada escaneo`
+                : `${activeCount} active rule(s) applied on every scan`
+              : es
+                ? "Personaliza alertas y umbrales de puntuación"
+                : "Customize alerts and scoring thresholds"}
+          </p>
+        </div>
+        {savedPulse && (
+          <motion.span
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              padding: "4px 10px",
+              borderRadius: 9999,
+              background: "var(--accent-soft)",
+              color: "var(--accent)",
+              fontSize: 11,
+              fontWeight: 700,
+            }}
+          >
+            <Check size={13} strokeWidth={2.5} /> {es ? "Guardado" : "Saved"}
+          </motion.span>
+        )}
+      </div>
+
+      {/* Age bracket */}
       <Card style={{ padding: 16 }}>
-        <div className="pls-eyebrow" style={{ marginBottom: 10 }}>¿Para quién?</div>
-        <div style={{ display: "flex", gap: 8 }}>
-          {(["personal", "family", "both"] as Scope[]).map((s) => (
-            <button key={s} type="button" onClick={() => save({ ...p, scope: s })} style={{ ...chip(p.scope === s), flex: 1 }}>
-              {s === "personal" ? "Personal" : s === "family" ? "Familiar" : "Ambos"}
+        <div className="pls-eyebrow" style={{ marginBottom: 10 }}>{es ? "Rango de edad" : "Age group"}</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {AGE_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => void persist({ ...profile, ageBracket: opt.id })}
+              style={chipStyle(profile.ageBracket === opt.id)}
+            >
+              {es ? opt.es : opt.en}
             </button>
           ))}
         </div>
       </Card>
 
-      {showPersonal && (
-        <Card style={{ padding: 16 }}>
-          <div className="pls-eyebrow" style={{ marginBottom: 10 }}>Perfil personal</div>
-
-          <div style={{ fontSize: 12.5, fontWeight: 650, color: "#9fd8c2", marginBottom: 6 }}>Edad</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
-            {Object.entries(AGE_LABELS).map(([k, label]) => (
-              <button key={k} type="button" onClick={() => save({ ...p, ageBracket: k })} style={chip(p.ageBracket === k)}>
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ fontSize: 12.5, fontWeight: 650, color: "#9fd8c2", marginBottom: 6 }}>Metas</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
-            {Object.entries(GOAL_LABELS).map(([k, label]) => (
-              <button key={k} type="button" onClick={() => save({ ...p, goals: toggle(p.goals, k) })} style={chip(p.goals.includes(k))}>
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ fontSize: 12.5, fontWeight: 650, color: "#9fd8c2", marginBottom: 6 }}>Condiciones</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
-            {Object.entries(CONDITION_LABELS).map(([k, label]) => (
-              <button key={k} type="button" onClick={() => save({ ...p, conditions: toggle(p.conditions, k) })} style={chip(p.conditions.includes(k))}>
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ fontSize: 12.5, fontWeight: 650, color: "#9fd8c2", marginBottom: 6 }}>Alergias</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
-            {ALLERGEN_CHOICES.map((a) => (
-              <button key={a} type="button" onClick={() => save({ ...p, allergens: toggle(p.allergens, a.trim()) })} style={chip(p.allergens.includes(a.trim()))}>
-                {a.trim()}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ fontSize: 12.5, fontWeight: 650, color: "#9fd8c2", marginBottom: 6 }}>Restricciones estrictas</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            {(Object.keys(STRICT_LABELS) as (keyof ProfileState["strict"])[]).map((k) => (
+      {/* Allergens — wired directly to OVERRIDE_ALLERGEN */}
+      <Card style={{ padding: 16 }}>
+        <div className="pls-eyebrow" style={{ marginBottom: 4 }}>{es ? "Alergias críticas" : "Critical allergens"}</div>
+        <p style={{ fontSize: 12, color: "var(--ink-faint)", margin: "0 0 10px" }}>
+          {es
+            ? "Si se detectan en los ingredientes, la puntuación baja a 0 con alerta roja."
+            : "Detected allergens override the score to 0 with a red alert."}
+        </p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {ALLERGEN_OPTIONS.map((opt) => {
+            const active = profile.allergens.includes(opt.id);
+            return (
               <button
-                key={k}
+                key={opt.id}
                 type="button"
-                onClick={() => save({ ...p, strict: { ...p.strict, [k]: !p.strict[k] } })}
-                style={chip(p.strict[k])}
+                onClick={() => void persist({ ...profile, allergens: toggle(profile.allergens, opt.id) })}
+                style={{
+                  ...chipStyle(active),
+                  ...(active ? { borderColor: "var(--crimson)", background: "var(--crimson-soft)", color: "var(--crimson)" } : {}),
+                }}
               >
-                {STRICT_LABELS[k]}
+                {es ? opt.es : opt.en}
               </button>
-            ))}
-          </div>
-        </Card>
-      )}
+            );
+          })}
+        </div>
+      </Card>
 
-      {showFamily && (
-        <Card style={{ padding: 16 }}>
-          <div className="pls-eyebrow" style={{ marginBottom: 10 }}>Familia</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-            {p.members.map((m) => (
-              <span key={m.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 9999, background: "rgba(61,214,255,0.12)", border: "1px solid rgba(61,214,255,0.3)", fontSize: 12, color: "#9fd8c2" }}>
-                {AGE_LABELS[m.bracket] ?? m.bracket}
-                <button
-                  type="button"
-                  aria-label="Quitar miembro"
-                  onClick={() => save({ ...p, members: p.members.filter((x) => x.id !== m.id) })}
-                  style={{ background: "none", border: "none", color: "#9fd8c2", cursor: "pointer", display: "flex", padding: 0 }}
-                >
-                  <X size={13} strokeWidth={2.5} />
-                </button>
-              </span>
-            ))}
+      {/* Conditions */}
+      <Card style={{ padding: 16 }}>
+        <div className="pls-eyebrow" style={{ marginBottom: 10 }}>{es ? "Condiciones y umbrales estrictos" : "Conditions & strict thresholds"}</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {CONDITION_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => void persist({ ...profile, conditions: toggle(profile.conditions, opt.id) })}
+              style={chipStyle(profile.conditions.includes(opt.id))}
+            >
+              {es ? opt.es : opt.en}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      {/* Goals */}
+      <Card style={{ padding: 16 }}>
+        <div className="pls-eyebrow" style={{ marginBottom: 10 }}>{es ? "Objetivos" : "Goals"}</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {GOAL_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => void persist({ ...profile, goals: toggle(profile.goals, opt.id) })}
+              style={chipStyle(profile.goals.includes(opt.id))}
+            >
+              {es ? opt.es : opt.en}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      {/* Privacy & Data Management */}
+      <Card style={{ padding: 16, background: "var(--accent-soft)", border: "1px solid var(--stroke-strong)" }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 12 }}>
+          <ShieldCheck size={18} strokeWidth={2.2} style={{ color: "var(--accent)", flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)" }}>
+              {es ? "100% local y privado" : "100% local & private"}
+            </div>
+            <p style={{ fontSize: 12, lineHeight: 1.55, color: "var(--ink-muted)", margin: "2px 0 0" }}>
+              {es
+                ? "Tu perfil, historial y carrito viven en IndexedDB en este dispositivo. Al escanear solo se envían banderas anónimas de reglas."
+                : "Your profile, history, and cart stay in IndexedDB on this device. Only anonymous rule flags are sent when scanning."}
+            </p>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => save({ ...p, members: [...p.members, { id: Math.random().toString(36).slice(2), bracket: "child_4_12" }] })}
-            leftIcon={<Plus size={15} strokeWidth={2.5} />}
-          >
-            Añadir miembro
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Button variant="secondary" size="sm" fullWidth onClick={() => void exportBackup()} leftIcon={<Download size={14} />}>
+            {es ? "Exportar JSON" : "Export JSON"}
           </Button>
-          {p.members.length > 0 && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-              {p.members.map((m) => (
-                <select
-                  key={m.id}
-                  value={m.bracket}
-                  onChange={(e) => save({ ...p, members: p.members.map((x) => (x.id === m.id ? { ...x, bracket: e.target.value } : x)) })}
-                  style={{ fontSize: 12, padding: "6px 8px", borderRadius: 10, background: "#0f2a24", color: "#f8fffb", border: "1px solid rgba(248,255,251,0.14)" }}
-                >
-                  {Object.entries(AGE_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>{label}</option>
-                  ))}
-                </select>
-              ))}
-            </div>
-          )}
-        </Card>
-      )}
-
-      {/* Calendario de visitas al súper (historial) */}
-      <TripsCalendar />
-
-      {/* Privacidad */}
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        <Card style={{ padding: 16, background: "rgba(94,255,148,0.07)", border: "1px solid rgba(94,255,148,0.22)" }}>
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-            <span style={{ width: 34, height: 34, borderRadius: 12, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(94,255,148,0.16)", color: "#5eff94" }}>
-              <ShieldCheck size={18} strokeWidth={2} />
-            </span>
-            <div>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: "#f8fffb", marginBottom: 4 }}>Tu información está a salvo</div>
-              <p style={{ fontSize: 12.5, lineHeight: 1.6, color: "#c4e4d8", margin: 0 }}>
-                El perfil y tu canasta se guardan solo en este dispositivo. Al escanear, sólo se envían banderas anónimas (ej. "alérgico a cacahuete"), nunca tu nombre ni datos identificativos.
-              </p>
-            </div>
-          </div>
-        </Card>
-      </motion.div>
+          <Button variant="danger" size="sm" fullWidth onClick={() => void wipeAll()} leftIcon={<Trash2 size={14} />}>
+            {es ? "Borrar todo" : "Reset data"}
+          </Button>
+        </div>
+      </Card>
     </div>
   );
 }

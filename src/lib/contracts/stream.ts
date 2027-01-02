@@ -58,6 +58,15 @@ export interface ResultMeta {
     baseScore: number | null;
     finalScore: number | null;
   };
+  // v2.1: fuentes enriquecidas en paralelo
+  dataSources?: {
+    off: boolean;
+    upcitemdb: boolean;
+    usda: boolean;
+    brandLogo: "wikimedia" | "domain_icon" | "none";
+    openfda: boolean;
+    webRadar: boolean;
+  };
 }
 
 export interface ResultEnvelope {

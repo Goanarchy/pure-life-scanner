@@ -21,26 +21,24 @@ A free, privacy-first progressive web app (PWA) that extracts food labels with y
 
 ---
 
-## Visual Showcase (Mobile 2× Retina)
+## Visual Showcase (v2.1 · Mobile 2× Retina)
 
-Every screenshot below is captured live from the app running at mobile viewport (`412×915 @2×`), showing the **3D hero**, **radial score dial**, **normalized nutrition bars**, **ingredient donut chart**, and **verified safety radar timeline**:
+Every screenshot below is captured live at mobile viewport (`412×915 @2×`), showing the **5-tab native dock**, **instant barcode lookup with official Wikimedia SVG brand logos**, **real product photography**, **cart analytics**, **score trend chart**, **unified health profile**, and **deterministic nutrition/ingredient visualizations**:
 
-| Home (3D Leaf Hero) | Score Overview (`49 / Malo`) | Sticky Score & Caps |
+| Home + Barcode Lookup | Live Barcode (`Coca-Cola Zero`) | Supermarket Cart |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/ui_home.png" alt="Pure Life Scanner Home View" width="250" /> | <img src="docs/screenshots/ui_overview.png" alt="Score overview showing 49 Malo coral radial dial" width="250" /> | <img src="docs/screenshots/ui_overview_detail.png" alt="Sticky score header and hard-cap explanation" width="250" /> |
-| Mode switch (`Análisis` / `Carrito`), Three.js 3D leaf hero, camera & upload CTAs | Color-coded coral dial matching `Malo`, KPI tiles (`49/100`, `12` nutrients, `1` alert), and **ES/EN** toggle | Scroll-pinned verdict bar with hard-cap evidence (`≥2` red-flag ingredients cap at `49`) |
+| <img src="docs/screenshots/v2_home.png" alt="Pure Life Scanner v2.1 Home with barcode bar and 5-tab dock" width="250" /> | <img src="docs/screenshots/v2_barcode_real.png" alt="Live Coca-Cola Zero Sugar lookup with OFF photo, Wikimedia SVG logo, UPCitemdb and openFDA badges" width="250" /> | <img src="docs/screenshots/v2_cart.png" alt="Dedicated supermarket cart with average score dial and distribution bar" width="250" /> |
+| 3D leaf hero, single-line CTAs, keyless EAN/UPC lookup bar, and 5-slot native dock | **1.09 s** lookup (**0 AI tokens**): OFF photo + floating **official Wikimedia SVG logo** + source badges | Dedicated basket score (`73`), distribution bar, sugar/additive flags & worst-first swap priority |
 
-| Nutrition Bars (`per 100g`) | Ingredients Donut Chart | Safety Radar Timeline |
+| History & Score Trend | Health Profile (IndexedDB) | Nutrition Bars (`per 100g`) |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/ui_nutrition.png" alt="Normalized nutrition bars grouped by good, moderate, and base" width="250" /> | <img src="docs/screenshots/ui_ingredients.png" alt="Ingredient classification donut chart" width="250" /> | <img src="docs/screenshots/ui_radar.png" alt="Verified safety radar timeline and EU restriction alert" width="250" /> |
-| Grouped bars (`Destaca a tu favor`, `A moderar`, `Base energética`) with serving & container context | Interactive classification donut (`38%` caution, `25%` red-flag, `38%` neutral) + expandable ingredient audit | Verified timeline & regulatory card (`Regulation (EC) No 1333/2008` warning on E102/E129) |
+| <img src="docs/screenshots/v2_history.png" alt="History view with Recharts score trend chart, search and calendar toggle" width="250" /> | <img src="docs/screenshots/v2_profile.png" alt="Health profile synced directly to IndexedDB with allergen overrides" width="250" /> | <img src="docs/screenshots/ui_nutrition.png" alt="Normalized nutrition bars grouped by good, moderate, and base" width="250" /> |
+| Recharts **AreaChart** trend, live search, score filters, and `Lista / Calendario` switcher | Personal health profile synced directly to **IndexedDB** (`OVERRIDE_ALLERGEN` + strict thresholds) | Grouped bars (`Destaca a tu favor`, `A moderar`, `Base energética`) |
 
-### Live Camera & SSE Pipeline
-
-| Live Analysis (Real Product) | Label Preview During Scan | 4-Stage SSE Pipeline |
+| Ingredients Donut Chart | Score Overview (`49 / Malo`) | Safety Radar Timeline |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/shot_home2.png" alt="Live product scan result Turkey Hill Iced Tea 81 Excelente" width="250" /> | <img src="docs/screenshots/shot_cart.png" alt="Nutrition label preview during active scan" width="250" /> | <img src="docs/screenshots/shot_result.png" alt="Four-stage scanning pipeline overlay" width="250" /> |
-| Real Android scan (`Turkey Hill Iced Tea` — **81 / 100 Excelente**) | High-resolution Nutrition Facts capture inside the scanning frame | Real-time SSE stages: `Leyendo → Auditando → Glosario → Radar` |
+| <img src="docs/screenshots/ui_ingredients.png" alt="Ingredient classification donut chart" width="250" /> | <img src="docs/screenshots/ui_overview.png" alt="Score overview showing 49 Malo coral radial dial" width="250" /> | <img src="docs/screenshots/ui_radar.png" alt="Verified safety radar timeline and EU restriction alert" width="250" /> |
+| Interactive classification donut (`38%` caution, `25%` red-flag, `38%` neutral) | Color-coded coral dial matching `Malo`, KPI tiles & `ES/EN` toggle | Verified timeline & regulatory card (`Regulation (EC) No 1333/2008`) |
 
 ---
 

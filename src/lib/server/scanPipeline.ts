@@ -27,6 +27,9 @@ import { getEnv } from "./env";
 import { mergeExtractions } from "./merge";
 import { fetchOffProduct, searchOffProductByNameBrand, type OffLookup } from "./openfoodfacts";
 import { fetchOpenFdaRecalls } from "./openfda";
+import { fetchUpcItemDb, type UpcLookup } from "./upcitemdb";
+import { fetchUsdaFood, type UsdaLookup } from "./usda";
+import { resolveBrandLogo, type BrandLogoResult } from "./brandAssets";
 
 export class PipelineError extends Error {
   code: string;
@@ -160,9 +163,9 @@ async function runDemo(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
     ingredientsListComplete: ex.ingredients_list_complete,
     radarItems: [...curated, ...fixture.radarItems],
     radarMeta,
-    // v2.0 (demo: sin perfil/contexto)
-    profileFlags: undefined,
-    contextOverride: undefined,
+    // v2.0: aplica perfil/contexto también en demos para pruebas reales
+    profileFlags: body.profileFlags,
+    contextOverride: body.contextOverride,
   });
 
   const envelope: ResultEnvelope = {
@@ -197,6 +200,14 @@ async function runDemo(body: ScanRequest, emit: EmitFn, isAborted: () => boolean
         applied: built.evaluation.profileApplied,
         baseScore: built.es.deterministic_verdict.base_score_0_to_100 ?? built.es.deterministic_verdict.score_0_to_100,
         finalScore: built.es.deterministic_verdict.score_0_to_100,
+      },
+      dataSources: {
+        off: false,
+        upcitemdb: false,
+        usda: false,
+        brandLogo: "none",
+        openfda: false,
+        webRadar: false,
       },
     },
   };
@@ -248,13 +259,13 @@ async function runLive(
 
   stage(emit, "decode", "active", `${provider}:${model}`);
 
-  // Lookup OFF en paralelo con visión si ya tenemos pista de código de barras.
-  let offPromise: Promise<OffLookup> | null = barcodeHint
-    ? fetchOffProduct(barcodeHint, env.timeouts.lookup, env.offUserAgent, {
-        baseUrl: env.offBaseUrl,
-        stagingAuth: env.offStagingAuth,
-        cacheTtlMs: env.offCacheTtlMs,
-      })
+  // Lookups OFF + UPCitemdb en paralelo con visión si ya tenemos pista de código de barras.
+  const offCfg = { baseUrl: env.offBaseUrl, stagingAuth: env.offStagingAuth, cacheTtlMs: env.offCacheTtlMs };
+  const offPromise: Promise<OffLookup> | null = barcodeHint
+    ? fetchOffProduct(barcodeHint, env.timeouts.lookup, env.offUserAgent, offCfg)
+    : null;
+  const upcPromise: Promise<UpcLookup> | null = barcodeHint
+    ? fetchUpcItemDb(barcodeHint, env.timeouts.lookup, signal)
     : null;
 
   let extractions: VisualExtraction[];
@@ -273,13 +284,18 @@ async function runLive(
 
   const barcode = barcodeFromExtractions(extractions) ?? barcodeHint;
 
-  // Resolve OFF: barcode first, then name+brand fallback when missing/unreadable.
+  // Resolve OFF & UPCitemdb: barcode first, then OFF name+brand fallback.
   let off: OffLookup | null = null;
-  const offCfg = { baseUrl: env.offBaseUrl, stagingAuth: env.offStagingAuth, cacheTtlMs: env.offCacheTtlMs };
+  let upc: UpcLookup | null = null;
   if (offPromise) {
     try { off = await offPromise; } catch { off = null; }
   } else if (barcode) {
     try { off = await fetchOffProduct(barcode, env.timeouts.lookup, env.offUserAgent, offCfg); } catch { off = null; }
+  }
+  if (upcPromise) {
+    try { upc = await upcPromise; } catch { upc = null; }
+  } else if (barcode && (!off?.imageUrl || !off?.found)) {
+    try { upc = await fetchUpcItemDb(barcode, env.timeouts.lookup, signal); } catch { upc = null; }
   }
 
   if ((!off || !off.found) && !isAborted()) {
@@ -305,6 +321,20 @@ async function runLive(
   stage(emit, "audit", "active");
   const merged = mergeExtractions(extractions, { off, barcodeHint: effectiveBarcode });
   const mergedEx = merged.extraction;
+
+  // Enriquecer foto/identidad con UPCitemdb si OFF no trajo imagen o datos
+  if (upc && upc.found) {
+    if (!mergedEx.product_identity.image_url && upc.imageUrl) {
+      mergedEx.product_identity.image_url = upc.imageUrl;
+      mergedEx.product_identity.image_source = "upcitemdb";
+    }
+    if (!mergedEx.product_identity.brand && upc.brand) mergedEx.product_identity.brand = upc.brand;
+    if (!mergedEx.product_identity.name && upc.name) mergedEx.product_identity.name = upc.name;
+    if (!mergedEx.product_identity.category && upc.category) mergedEx.product_identity.category = upc.category;
+  }
+  if (!mergedEx.product_identity.image_source) {
+    mergedEx.product_identity.image_source = mergedEx.product_identity.image_url ? "off" : "none";
+  }
   stage(emit, "audit", "done", `missing:${merged.missing.length}`);
 
   const blocking = merged.blockingMissing.filter(
@@ -396,8 +426,62 @@ async function runLive(
     })
     .catch((): WebOutcome => ({ ok: false, items: [], error: "radar_exception", dropped: 0, source: "none" }));
 
-  const [webOutcome, fdaOutcome] = await Promise.all([webPromise, fdaPromise]);
+  const logoPromise: Promise<BrandLogoResult> = resolveBrandLogo(
+    { brand: id.brand, website: mergedEx.label_radiography.manufacturer_info.website },
+    2800,
+    signal,
+  ).catch((): BrandLogoResult => ({ url: null, source: "none" }));
+
+  const needUsda =
+    merged.blockingMissing.includes("nutrition") || merged.blockingMissing.includes("ingredients");
+  const usdaPromise: Promise<UsdaLookup | null> = needUsda
+    ? fetchUsdaFood(
+        { barcode: id.barcode, brand: id.brand, name: id.name },
+        env.usdaKey,
+        env.timeouts.lookup,
+        signal,
+      ).catch(() => null)
+    : Promise.resolve(null);
+
+  const [webOutcome, fdaOutcome, logoResult, usdaOutcome] = await Promise.all([
+    webPromise,
+    fdaPromise,
+    logoPromise,
+    usdaPromise,
+  ]);
   if (isAborted()) return;
+
+  if (logoResult.url) {
+    id.brand_logo_url = logoResult.url;
+    id.brand_logo_source = logoResult.source;
+  } else {
+    id.brand_logo_source = "none";
+  }
+
+  let usdaUsed = false;
+  if (usdaOutcome && usdaOutcome.found) {
+    if (!id.brand && usdaOutcome.brand) id.brand = usdaOutcome.brand;
+    if (!id.name && usdaOutcome.name) id.name = usdaOutcome.name;
+    if (!id.category && usdaOutcome.category) id.category = usdaOutcome.category;
+    if (merged.blockingMissing.includes("nutrition") && usdaOutcome.per100) {
+      mergedEx.nutrition_label = {
+        serving_size_raw: usdaOutcome.servingSize,
+        servings_per_container_raw: null,
+        basis_unit: usdaOutcome.basisUnit,
+        panel_basis: "per_100",
+        panel_values: usdaOutcome.per100,
+        other_nutrients: [],
+        panel_complete: true,
+        confidence: "medium",
+      };
+      usdaUsed = true;
+    }
+    if (merged.blockingMissing.includes("ingredients") && usdaOutcome.ingredientsRaw.length > 0) {
+      mergedEx.ingredients_raw = usdaOutcome.ingredientsRaw;
+      mergedEx.ingredients_list_complete = true;
+      usdaUsed = true;
+    }
+  }
 
   // --- v2.0: Si hay recall possible/confirmed pero no tenemos lote legible, pedir foto de trazabilidad ---
   const hasActiveRecall = fdaOutcome.items.some((i) => i.matchLevel === "possible" || i.matchLevel === "confirmed");
@@ -533,6 +617,14 @@ async function runLive(
         applied: built.evaluation.profileApplied,
         baseScore: built.es.deterministic_verdict.base_score_0_to_100 ?? built.es.deterministic_verdict.score_0_to_100,
         finalScore: built.es.deterministic_verdict.score_0_to_100,
+      },
+      dataSources: {
+        off: Boolean(off?.found),
+        upcitemdb: Boolean(upc?.found),
+        usda: usdaUsed,
+        brandLogo: logoResult.source,
+        openfda: openFdaOk && fdaOutcome.items.length > 0,
+        webRadar: webOk,
       },
     },
   };
