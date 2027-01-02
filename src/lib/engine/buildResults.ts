@@ -113,6 +113,7 @@ function hasRadiographyData(r: LabelRadiography): boolean {
     r.dates_and_lots.length > 0 ||
     r.regulatory_and_deposit_codes.length > 0 ||
     r.symbols_and_certifications.length > 0 ||
+    (r.editorial_and_promos?.length ?? 0) > 0 ||
     r.warnings_and_storage.length > 0 ||
     r.manufacturer_info.raw_text !== null
   );
@@ -271,6 +272,7 @@ export function makeEmptyRadiography(): LabelRadiography {
     dates_and_lots: [],
     regulatory_and_deposit_codes: [],
     symbols_and_certifications: [],
+    editorial_and_promos: [],
     warnings_and_storage: [],
     manufacturer_info: {
       raw_text: null,

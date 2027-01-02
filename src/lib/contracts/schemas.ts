@@ -178,6 +178,23 @@ const RadiographySchema = z
         })
         .strict(),
     ),
+    editorial_and_promos: z
+      .array(
+        z
+          .object({
+            kind: z.enum([
+              "promotion",
+              "seasonal_or_edition",
+              "marketing_claim",
+              "origin_or_story",
+              "other",
+            ]),
+            raw_text: z.string(),
+            confidence: ConfidenceSchema,
+          })
+          .strict(),
+      )
+      .default([]),
     warnings_and_storage: z.array(
       z
         .object({

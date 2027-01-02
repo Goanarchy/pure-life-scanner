@@ -2,9 +2,11 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { motion } from "motion/react";
-import { ArrowLeft, Camera, ImagePlus, ChevronRight, Info, Sparkles, Check, AlertTriangle, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Camera, ImagePlus, ChevronRight, Info, Sparkles, Check, AlertTriangle, ShieldCheck, ScanText } from "lucide-react";
 import { Button, Card, Chip, Modal, Tabs } from "./UI";
 import { ProductImageAnimated } from "./ProductImage";
+import { LabelXRayTab } from "./LabelXRayTab";
+import { decodeLabel } from "@/lib/engine/labelDecoder";
 import {
   ScoreDial,
   NutrientBars,
@@ -36,7 +38,7 @@ interface ResultViewProps {
   onOpenBasket?: () => void;
 }
 
-type TabId = "overview" | "nutrition" | "ingredients" | "radar";
+type TabId = "overview" | "nutrition" | "ingredients" | "label" | "radar";
 
 const EXPLAIN_TEXTS = {
   score: "Es una guía 0-100 basada en lo que se leyó de la etiqueta: nutrientes, ingredientes y señales de calidad. No es diagnóstico médico.",
@@ -83,10 +85,11 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
   const isProvisional = v.is_provisional;
 
   const tabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
-    { id: "overview", label: "Resumen", icon: <ShieldCheck size={18} strokeWidth={2} /> },
-    { id: "nutrition", label: "Nutrición", icon: <Sparkles size={18} strokeWidth={2} /> },
-    { id: "ingredients", label: "Ingredientes", icon: <Sparkles size={18} strokeWidth={2} /> },
-    { id: "radar", label: "Alertas", icon: <AlertTriangle size={18} strokeWidth={2} /> },
+    { id: "overview", label: "Resumen", icon: <ShieldCheck size={16} strokeWidth={2} /> },
+    { id: "nutrition", label: "Nutrición", icon: <Sparkles size={16} strokeWidth={2} /> },
+    { id: "ingredients", label: "Ingredientes", icon: <Sparkles size={16} strokeWidth={2} /> },
+    { id: "label", label: "Etiqueta", icon: <ScanText size={16} strokeWidth={2} /> },
+    { id: "radar", label: "Alertas", icon: <AlertTriangle size={16} strokeWidth={2} /> },
   ];
 
   const toneColors = {
@@ -394,9 +397,10 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
             transition={{ duration: 0.2 }}
             style={{ marginTop: 16, overflowX: "clip", maxWidth: "100%" }}
           >
-            {tab === "overview" && <OverviewTab result={result} v={v} score={score} onExplain={setExplainOpen} />}
+            {tab === "overview" && <OverviewTab result={result} v={v} score={score} onExplain={setExplainOpen} onOpenLabelTab={() => jumpToTab("label")} />}
             {tab === "nutrition" && <NutritionTab result={result} onExplain={setExplainOpen} />}
             {tab === "ingredients" && <IngredientsTab result={result} onOpenSheet={onOpenSheet} onExplain={setExplainOpen} />}
+            {tab === "label" && <LabelXRayTab result={result} onOpenSheet={onOpenSheet} onTakePhoto={onTakePhoto} />}
             {tab === "radar" && <RadarTab result={result} meta={meta} onOpenSheet={onOpenSheet} onExplain={setExplainOpen} />}
           </motion.div>
 
@@ -488,13 +492,17 @@ function OverviewTab({
   v,
   score,
   onExplain,
+  onOpenLabelTab,
 }: {
   result: ScanResult;
   v: ScanResult["deterministic_verdict"];
   score: number | null;
   onExplain: ExplainFn;
+  onOpenLabelTab: () => void;
 }) {
+  const { lang } = usePrefs();
   const [open, setOpen] = useState(false);
+  const labelItems = decodeLabel(result, lang);
   const top3: { text: string; kind: "good" | "neutral" | "bad" }[] = [];
   if (v.pros[0]) top3.push({ text: v.pros[0], kind: "good" });
   const caution = result.ingredients_audit.find((i) => i.rating === "caution");
@@ -542,6 +550,45 @@ function OverviewTab({
       <Button variant="secondary" size="sm" onClick={() => setOpen((x) => !x)} style={{ justifyContent: "center" }}>
         {open ? "Ocultar análisis" : "Ver análisis completo"}
       </Button>
+
+      {/* Vista previa de Radiografía de Etiqueta (sellos, promos, época, códigos) */}
+      {labelItems.length > 0 && (
+        <Card interactive onClick={onOpenLabelTab} style={{ padding: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <ScanText size={16} style={{ color: "#5eff94" }} />
+              <span style={{ fontSize: 12.5, fontWeight: 720, color: "#f8fffb" }}>
+                {lang === "es"
+                  ? `Qué trae la etiqueta (${labelItems.length})`
+                  : `What's on the label (${labelItems.length})`}
+              </span>
+            </div>
+            <ChevronRight size={15} style={{ color: "#5eff94" }} />
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+            {labelItems.slice(0, 4).map((it) => (
+              <Chip
+                key={it.id}
+                variant={
+                  it.category === "certification"
+                    ? "success"
+                    : it.category === "promotion" || it.category === "seasonal"
+                      ? "warning"
+                      : it.category === "warning"
+                        ? "danger"
+                        : "info"
+                }
+                size="sm"
+              >
+                {it.categoryLabel}: {it.title.length > 22 ? it.title.slice(0, 22) + "…" : it.title}
+              </Chip>
+            ))}
+            {labelItems.length > 4 && (
+              <Chip variant="default" size="sm">+{labelItems.length - 4}</Chip>
+            )}
+          </div>
+        </Card>
+      )}
 
       {open && (
         <>

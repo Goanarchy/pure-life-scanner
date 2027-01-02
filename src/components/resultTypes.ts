@@ -17,6 +17,7 @@ export type SheetState =
   | { kind: "date"; index: number }
   | { kind: "code"; index: number }
   | { kind: "symbol"; index: number }
+  | { kind: "callout"; index: number }
   | { kind: "warn"; index: number }
   | { kind: "mfr" }
   | { kind: "quality" }

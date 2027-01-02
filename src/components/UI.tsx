@@ -284,7 +284,21 @@ export interface TabsProps {
 
 export function Tabs({ tabs, activeTab, onChange, className = "" }: TabsProps) {
   return (
-    <div className={className} style={{ display: "flex", gap: 4, background: "rgba(10,31,26,0.86)", border: "1px solid rgba(248,255,251,0.12)", borderRadius: 16, padding: 4 }} role="tablist">
+    <div
+      className={className}
+      style={{
+        display: "flex",
+        gap: 4,
+        background: "rgba(10,31,26,0.86)",
+        border: "1px solid rgba(248,255,251,0.12)",
+        borderRadius: 16,
+        padding: 4,
+        overflowX: "auto",
+        scrollbarWidth: "none",
+        WebkitOverflowScrolling: "touch",
+      }}
+      role="tablist"
+    >
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -292,26 +306,27 @@ export function Tabs({ tabs, activeTab, onChange, className = "" }: TabsProps) {
           aria-selected={activeTab === tab.id}
           onClick={() => onChange(tab.id)}
           style={{
-            flex: 1,
+            flex: "1 0 auto",
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: 8,
-            padding: "10px 12px",
+            gap: 6,
+            padding: "9px 12px",
             borderRadius: 12,
-            fontSize: 13,
+            fontSize: 12.5,
             fontWeight: activeTab === tab.id ? 700 : 600,
             color: activeTab === tab.id ? "#05230f" : "#c4e4d8",
             background: activeTab === tab.id ? "linear-gradient(135deg, #6dff9f, #3ee884)" : "transparent",
             boxShadow: activeTab === tab.id ? "0 6px 16px -8px rgba(94,255,148,0.7)" : "none",
             border: "none",
             cursor: "pointer",
+            whiteSpace: "nowrap",
             transition: "background 150ms, color 150ms, transform 150ms",
-            minHeight: 44,
+            minHeight: 42,
           }}
           onMouseDown={(e) => e.preventDefault()}
         >
-          {tab.icon && <span style={{ display: "flex" }}>{tab.icon}</span>}
+          {tab.icon && <span style={{ display: "flex", flexShrink: 0 }}>{tab.icon}</span>}
           {tab.label}
         </button>
       ))}

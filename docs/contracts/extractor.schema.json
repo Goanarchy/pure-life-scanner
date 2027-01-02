@@ -123,8 +123,10 @@
         "dates_and_lots",
         "regulatory_and_deposit_codes",
         "symbols_and_certifications",
+        "editorial_and_promos",
         "warnings_and_storage",
-        "manufacturer_info"
+        "manufacturer_info",
+        "traceability"
       ],
       "properties": {
         "dates_and_lots": {
@@ -252,6 +254,42 @@
                   "readable_text",
                   "recognized_symbol",
                   "ambiguous"
+                ]
+              }
+            }
+          }
+        },
+        "editorial_and_promos": {
+          "type": "array",
+          "description": "Separar cada promocion, edicion especial/de epoca, reclamo comercial o nota de origen/historia visible en el envase.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "raw_text",
+              "confidence"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "promotion",
+                  "seasonal_or_edition",
+                  "marketing_claim",
+                  "origin_or_story",
+                  "other"
+                ]
+              },
+              "raw_text": {
+                "type": "string"
+              },
+              "confidence": {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
                 ]
               }
             }

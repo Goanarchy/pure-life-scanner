@@ -87,6 +87,7 @@ function mergeRadiography(ranked: VisualExtraction[]): LabelRadiography {
   const dates = new Map<string, LabelRadiography["dates_and_lots"][number]>();
   const codes = new Map<string, LabelRadiography["regulatory_and_deposit_codes"][number]>();
   const symbols = new Map<string, LabelRadiography["symbols_and_certifications"][number]>();
+  const callouts = new Map<string, LabelRadiography["editorial_and_promos"][number]>();
   const warnings = new Map<string, LabelRadiography["warnings_and_storage"][number]>();
 
   for (const e of ranked) {
@@ -102,6 +103,10 @@ function mergeRadiography(ranked: VisualExtraction[]): LabelRadiography {
     for (const s of r.symbols_and_certifications) {
       const k = `${s.name_raw.trim().toLowerCase()}|${(s.raw_text ?? "").trim().toLowerCase()}`;
       if (!symbols.has(k)) symbols.set(k, s);
+    }
+    for (const p of r.editorial_and_promos ?? []) {
+      const k = `${p.kind}|${p.raw_text.trim().toLowerCase()}`;
+      if (!callouts.has(k)) callouts.set(k, p);
     }
     for (const w of r.warnings_and_storage) {
       const k = `${w.kind}|${w.raw_text.trim().toLowerCase()}`;
@@ -137,6 +142,7 @@ function mergeRadiography(ranked: VisualExtraction[]): LabelRadiography {
     dates_and_lots: [...dates.values()],
     regulatory_and_deposit_codes: [...codes.values()],
     symbols_and_certifications: [...symbols.values()],
+    editorial_and_promos: [...callouts.values()],
     warnings_and_storage: [...warnings.values()],
     manufacturer_info: {
       raw_text: pickMfr("raw_text"),

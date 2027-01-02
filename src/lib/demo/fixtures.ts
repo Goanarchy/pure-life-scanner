@@ -48,6 +48,11 @@ const demoGranola: VisualExtraction = {
       { name_raw: "Non-GMO Project Verified", raw_text: "NON-GMO PROJECT VERIFIED", confidence: "high", basis: "readable_text" },
       { name_raw: "How2Recycle", raw_text: null, confidence: "medium", basis: "recognized_symbol" },
     ],
+    editorial_and_promos: [
+      { kind: "seasonal_or_edition", raw_text: "Cosecha de otoño · Edición limitada", confidence: "high" },
+      { kind: "marketing_claim", raw_text: "Hecho con miel pura y avena integral", confidence: "high" },
+      { kind: "origin_or_story", raw_text: "Receta familiar desde 2018", confidence: "medium" },
+    ],
     warnings_and_storage: [
       {
         kind: "allergen_contains",
@@ -168,6 +173,11 @@ const demoCola: VisualExtraction = {
     ],
     symbols_and_certifications: [
       { name_raw: "How2Recycle", raw_text: null, confidence: "medium", basis: "recognized_symbol" },
+    ],
+    editorial_and_promos: [
+      { kind: "promotion", raw_text: "20% más contenido · Tamaño ahorro", confidence: "high" },
+      { kind: "seasonal_or_edition", raw_text: "Edición Verano Tropical", confidence: "high" },
+      { kind: "marketing_claim", raw_text: "Sabor natural y artificial", confidence: "medium" },
     ],
     warnings_and_storage: [
       { kind: "storage", raw_text: "Store in a cool, dry place. Serve chilled.", confidence: "high" },

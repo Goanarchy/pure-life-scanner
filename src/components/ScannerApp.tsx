@@ -644,7 +644,7 @@ export default function ScannerApp() {
   if (sheet) lastSheetRef.current = sheet;
   const shownSheet = sheet ?? lastSheetRef.current;
   const activeResult = envelope ? envelope.result[lang] : null;
-  const sheetHead = shownSheet && activeResult ? sheetHeader(shownSheet, activeResult, t) : null;
+  const sheetHead = shownSheet && activeResult ? sheetHeader(shownSheet, activeResult, t, lang) : null;
 
   const busy = Boolean(scanning) || preparing;
   const headerStatus: "live" | "demo" | "offline" = !online ? "offline" : health?.aiConfigured ? "live" : "demo";

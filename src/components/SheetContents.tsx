@@ -10,6 +10,7 @@ import type { SheetState } from "@/components/resultTypes";
 import { RADAR_SECTIONS } from "@/components/resultTypes";
 import type { ScanResult, IntelItem } from "@/lib/contracts/schemas";
 import type { DictKey } from "@/lib/i18n/dictionary";
+import { decodeLabel } from "@/lib/engine/labelDecoder";
 import {
   nutrientLabelKey,
   nutrientUnit,
@@ -107,7 +108,8 @@ function SentimentChip({ sentiment }: { sentiment: IntelItem["sentiment"] }) {
 export function sheetHeader(
   sheet: SheetState,
   result: ScanResult,
-  t: Translate
+  t: Translate,
+  lang: "es" | "en" = "es",
 ): { title: string; eyebrow?: string } {
   const name = resultTitle(result);
   switch (sheet.kind) {
@@ -134,8 +136,38 @@ export function sheetHeader(
       return { title: name, eyebrow: t("hero.score") };
     case "quality":
       return { title: name, eyebrow: t("rad.quality") };
-    case "warn":
+    case "warn": {
+      const wItem = result.label_radiography.warnings_and_storage[sheet.index];
+      if (wItem) {
+        const decoded = decodeLabel(result, lang).find((d) => d.sheetRef?.kind === "warn" && d.sheetRef.index === sheet.index);
+        return {
+          title: decoded?.title ?? t("rad.title"),
+          eyebrow: decoded?.categoryLabel ?? t("nut.flagsTitle"),
+        };
+      }
       return { title: name, eyebrow: t("nut.flagsTitle") };
+    }
+    case "date": {
+      const decoded = decodeLabel(result, lang).find((d) => d.sheetRef?.kind === "date" && d.sheetRef.index === sheet.index);
+      return { title: decoded?.title ?? name, eyebrow: decoded?.categoryLabel ?? t("rad.title") };
+    }
+    case "code": {
+      const decoded = decodeLabel(result, lang).find((d) => d.sheetRef?.kind === "code" && d.sheetRef.index === sheet.index);
+      return { title: decoded?.title ?? name, eyebrow: decoded?.categoryLabel ?? t("rad.title") };
+    }
+    case "symbol": {
+      const decoded = decodeLabel(result, lang).find((d) => d.sheetRef?.kind === "symbol" && d.sheetRef.index === sheet.index);
+      return { title: decoded?.title ?? name, eyebrow: decoded?.categoryLabel ?? t("rad.title") };
+    }
+    case "callout": {
+      const decoded = decodeLabel(result, lang).find((d) => d.sheetRef?.kind === "callout" && d.sheetRef.index === sheet.index);
+      return { title: decoded?.title ?? name, eyebrow: decoded?.categoryLabel ?? t("rad.title") };
+    }
+    case "mfr":
+      return {
+        title: result.label_radiography.manufacturer_info.name ?? name,
+        eyebrow: lang === "es" ? "Fabricante" : "Manufacturer",
+      };
     case "profile":
       return { title: t("profile.title"), eyebrow: t("profile.subtitle") };
     default:
@@ -408,6 +440,38 @@ export function SheetContents({ sheet, result, meta }: SheetContentsProps) {
     }
 
     case "warn": {
+      const labelWarn = result.label_radiography.warnings_and_storage[sheet.index];
+      if (labelWarn) {
+        const decoded = decodeLabel(result, lang).find((d) => d.sheetRef?.kind === "warn" && d.sheetRef.index === sheet.index);
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <Card style={{ padding: 18 }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+                {decoded && <Chip variant={decoded.trust === "official" ? "danger" : "warning"} size="sm">{decoded.trustLabel}</Chip>}
+                <Chip variant={labelWarn.confidence === "high" ? "success" : labelWarn.confidence === "medium" ? "warning" : "danger"} size="sm">
+                  {t(`rad.quality.${labelWarn.confidence}` as DictKey)}
+                </Chip>
+              </div>
+              <div style={{ fontSize: 17, fontWeight: 720, color: "#f8fffb", marginBottom: 6 }}>
+                {decoded?.title ?? labelWarn.kind}
+              </div>
+              <Row label={lang === "es" ? "Texto impreso" : "Printed"} value={labelWarn.raw_text} />
+              {decoded?.issuer && <Row label={lang === "es" ? "Tipo" : "Type"} value={decoded.issuer} />}
+            </Card>
+            {decoded && (
+              <>
+                <Card style={{ padding: 16 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#ff5e6b", marginBottom: 6 }}>
+                    {lang === "es" ? "¿Qué significa?" : "What does it mean?"}
+                  </div>
+                  <p style={{ fontSize: 13.5, lineHeight: 1.65, color: "#c4e4d8", margin: 0 }}>{decoded.meaning}</p>
+                </Card>
+                <Explain title={lang === "es" ? "Consejo para consumidor" : "Consumer tip"} text={decoded.consumerTip} />
+              </>
+            )}
+          </div>
+        );
+      }
       const flags = result.nutrition_analysis.red_flags;
       return (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -439,64 +503,163 @@ export function SheetContents({ sheet, result, meta }: SheetContentsProps) {
 
     case "date": {
       const item = result.label_radiography.dates_and_lots[sheet.index];
+      const decoded = decodeLabel(result, lang).find((d) => d.sheetRef?.kind === "date" && d.sheetRef.index === sheet.index);
       if (!item) return <div style={{ color: "#c4e4d8" }}>{t("rad.title")}</div>;
       return (
-        <Card style={{ padding: 18 }}>
-          <Row label="Tipo" value={item.kind} />
-          <Row label="Texto" value={item.raw_text} />
-          <Row label="Interpretado" value={item.parsed_value} />
-          <div style={{ paddingTop: 12 }}>
-            <Chip variant={item.confidence === "high" ? "success" : item.confidence === "medium" ? "warning" : "danger"} size="sm">
-              {t(`rad.quality.${item.confidence}` as DictKey)}
-            </Chip>
-          </div>
-        </Card>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <Card style={{ padding: 18 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+              {decoded && <Chip variant="info" size="sm">{decoded.categoryLabel}</Chip>}
+              <Chip variant={item.confidence === "high" ? "success" : item.confidence === "medium" ? "warning" : "danger"} size="sm">
+                {t(`rad.quality.${item.confidence}` as DictKey)}
+              </Chip>
+            </div>
+            <div style={{ fontSize: 17, fontWeight: 720, color: "#f8fffb", marginBottom: 6 }}>
+              {decoded?.title ?? item.kind}
+            </div>
+            <Row label={lang === "es" ? "Impreso" : "Printed"} value={item.raw_text} />
+            <Row label={lang === "es" ? "Interpretado" : "Parsed"} value={item.parsed_value} />
+            {decoded?.issuer && <Row label={lang === "es" ? "Referencia" : "Reference"} value={decoded.issuer} />}
+          </Card>
+          {decoded && (
+            <>
+              <Card style={{ padding: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#5eff94", marginBottom: 6 }}>
+                  {lang === "es" ? "¿Qué significa?" : "What does it mean?"}
+                </div>
+                <p style={{ fontSize: 13.5, lineHeight: 1.65, color: "#c4e4d8", margin: 0 }}>{decoded.meaning}</p>
+              </Card>
+              <Explain title={lang === "es" ? "Consejo para consumidor" : "Consumer tip"} text={decoded.consumerTip} />
+            </>
+          )}
+        </div>
       );
     }
 
     case "code": {
       const item = result.label_radiography.regulatory_and_deposit_codes[sheet.index];
+      const decoded = decodeLabel(result, lang).find((d) => d.sheetRef?.kind === "code" && d.sheetRef.index === sheet.index);
       if (!item) return <div style={{ color: "#c4e4d8" }}>{t("rad.title")}</div>;
       return (
-        <Card style={{ padding: 18 }}>
-          <Row label="Tipo" value={item.code_type} />
-          <Row label="Texto" value={item.raw_text} />
-          <Row label="Jurisdicción" value={item.jurisdiction} />
-          <div style={{ paddingTop: 12 }}>
-            <Chip variant={item.confidence === "high" ? "success" : item.confidence === "medium" ? "warning" : "danger"} size="sm">
-              {t(`rad.quality.${item.confidence}` as DictKey)}
-            </Chip>
-          </div>
-        </Card>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <Card style={{ padding: 18 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+              {decoded && <Chip variant="info" size="sm">{decoded.trustLabel}</Chip>}
+              <Chip variant={item.confidence === "high" ? "success" : item.confidence === "medium" ? "warning" : "danger"} size="sm">
+                {t(`rad.quality.${item.confidence}` as DictKey)}
+              </Chip>
+            </div>
+            <div style={{ fontSize: 17, fontWeight: 720, color: "#f8fffb", marginBottom: 6 }}>
+              {decoded?.title ?? item.code_type}
+            </div>
+            <Row label={lang === "es" ? "Texto impreso" : "Printed"} value={item.raw_text} />
+            <Row label={lang === "es" ? "Jurisdicción" : "Jurisdiction"} value={item.jurisdiction ?? decoded?.issuer ?? null} />
+          </Card>
+          {decoded && (
+            <>
+              <Card style={{ padding: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#5eff94", marginBottom: 6 }}>
+                  {lang === "es" ? "¿Qué significa?" : "What does it mean?"}
+                </div>
+                <p style={{ fontSize: 13.5, lineHeight: 1.65, color: "#c4e4d8", margin: 0 }}>{decoded.meaning}</p>
+              </Card>
+              <Explain title={lang === "es" ? "Consejo para consumidor" : "Consumer tip"} text={decoded.consumerTip} />
+            </>
+          )}
+        </div>
       );
     }
 
     case "symbol": {
       const item = result.label_radiography.symbols_and_certifications[sheet.index];
+      const decoded = decodeLabel(result, lang).find((d) => d.sheetRef?.kind === "symbol" && d.sheetRef.index === sheet.index);
       if (!item) return <div style={{ color: "#c4e4d8" }}>{t("rad.title")}</div>;
       return (
-        <Card style={{ padding: 18 }}>
-          <Row label="Nombre" value={item.name_raw} />
-          <Row label="Texto" value={item.raw_text} />
-          <Row label="Base" value={item.basis} />
-          <div style={{ paddingTop: 12 }}>
-            <Chip variant={item.confidence === "high" ? "success" : item.confidence === "medium" ? "warning" : "danger"} size="sm">
-              {t(`rad.quality.${item.confidence}` as DictKey)}
-            </Chip>
-          </div>
-        </Card>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <Card style={{ padding: 18 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+              {decoded && <Chip variant="success" size="sm">{decoded.trustLabel}</Chip>}
+              <Chip variant={item.confidence === "high" ? "success" : item.confidence === "medium" ? "warning" : "danger"} size="sm">
+                {t(`rad.quality.${item.confidence}` as DictKey)}
+              </Chip>
+            </div>
+            <div style={{ fontSize: 17, fontWeight: 720, color: "#f8fffb", marginBottom: 6 }}>
+              {decoded?.title ?? item.name_raw}
+            </div>
+            <Row label={lang === "es" ? "Detectado" : "Detected"} value={item.name_raw} />
+            <Row label={lang === "es" ? "Texto legible" : "Text"} value={item.raw_text} />
+            {decoded?.issuer && <Row label={lang === "es" ? "Certificador / Autoridad" : "Issuer"} value={decoded.issuer} />}
+            <Row label={lang === "es" ? "Base" : "Basis"} value={item.basis === "readable_text" ? (lang === "es" ? "Texto legible" : "Readable text") : item.basis === "recognized_symbol" ? (lang === "es" ? "Símbolo visual" : "Visual symbol") : (lang === "es" ? "Ambiguo" : "Ambiguous")} />
+          </Card>
+          {decoded && (
+            <>
+              <Card style={{ padding: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#5eff94", marginBottom: 6 }}>
+                  {lang === "es" ? "¿Qué certifica?" : "What does it certify?"}
+                </div>
+                <p style={{ fontSize: 13.5, lineHeight: 1.65, color: "#c4e4d8", margin: 0 }}>{decoded.meaning}</p>
+              </Card>
+              <Explain title={lang === "es" ? "Consejo para consumidor" : "Consumer tip"} text={decoded.consumerTip} />
+            </>
+          )}
+        </div>
+      );
+    }
+
+    case "callout": {
+      const item = (result.label_radiography.editorial_and_promos ?? [])[sheet.index];
+      const decoded = decodeLabel(result, lang).find((d) => d.sheetRef?.kind === "callout" && d.sheetRef.index === sheet.index);
+      if (!item) return <div style={{ color: "#c4e4d8" }}>{t("rad.title")}</div>;
+      return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <Card style={{ padding: 18 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+              {decoded && <Chip variant="warning" size="sm">{decoded.categoryLabel}</Chip>}
+              {decoded && <Chip variant="info" size="sm">{decoded.trustLabel}</Chip>}
+            </div>
+            <div style={{ fontSize: 17, fontWeight: 720, color: "#f8fffb", marginBottom: 6 }}>
+              {decoded?.title ?? item.raw_text}
+            </div>
+            <Row label={lang === "es" ? "Texto en envase" : "On-pack text"} value={item.raw_text} />
+            {decoded?.issuer && <Row label={lang === "es" ? "Referencia" : "Reference"} value={decoded.issuer} />}
+          </Card>
+          {decoded && (
+            <>
+              <Card style={{ padding: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#ffbf3d", marginBottom: 6 }}>
+                  {lang === "es" ? "¿Qué es y por qué aparece?" : "What is it & why is it here?"}
+                </div>
+                <p style={{ fontSize: 13.5, lineHeight: 1.65, color: "#c4e4d8", margin: 0 }}>{decoded.meaning}</p>
+              </Card>
+              <Explain title={lang === "es" ? "Consejo para consumidor" : "Consumer tip"} text={decoded.consumerTip} />
+            </>
+          )}
+        </div>
       );
     }
 
     case "mfr": {
+      const m = result.label_radiography.manufacturer_info;
       const id = result.product_identity;
       return (
-        <Card style={{ padding: 18 }}>
-          <Row label={t("rad.name")} value={id.name} />
-          <Row label="Marca" value={id.brand} />
-          <Row label="Categoría" value={id.category} />
-          <Row label="Contenido neto" value={id.net_content} />
-        </Card>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <Card style={{ padding: 18 }}>
+            <Row label={lang === "es" ? "Empresa" : "Company"} value={m.name ?? id.brand} />
+            <Row label={lang === "es" ? "Dirección" : "Address"} value={m.address} />
+            <Row label={lang === "es" ? "País" : "Country"} value={m.country} />
+            <Row label={lang === "es" ? "Teléfono" : "Phone"} value={m.phone} />
+            <Row label={lang === "es" ? "Sitio web" : "Website"} value={m.website} />
+            {m.raw_text && <Row label={lang === "es" ? "Texto impreso" : "Printed"} value={m.raw_text} />}
+          </Card>
+          <Explain
+            title={lang === "es" ? "'Hecho en' vs 'Distribuido por'" : "'Made in' vs 'Distributed by'"}
+            text={
+              lang === "es"
+                ? "'Hecho en' indica el país donde se fabricó el alimento; 'Distribuido por' o 'Importado por' solo indica la oficina comercial o distribuidora."
+                : "'Made in' indicates where the food was produced; 'Distributed by' or 'Imported by' only identifies the commercial distributor."
+            }
+          />
+        </div>
       );
     }
 

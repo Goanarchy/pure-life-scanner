@@ -31,6 +31,7 @@ function stripExtras(ex: VisualExtraction): VisualExtraction {
     dates_and_lots: [],
     regulatory_and_deposit_codes: [],
     symbols_and_certifications: [],
+    editorial_and_promos: [],
     warnings_and_storage: [],
     manufacturer_info: { ...EMPTY_MFR },
     traceability: {
