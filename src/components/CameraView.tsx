@@ -23,6 +23,7 @@ interface CameraViewProps {
   onClose: () => void;
   onCapture: (blob: Blob, barcode: string | null) => void | Promise<void>;
   onUpload: (files: File[]) => void;
+  onBarcodeLookup?: (barcode: string) => void;
   guided?: RequestedAngle | null;
   busy?: boolean;
 }
@@ -42,6 +43,7 @@ export function CameraView({
   onClose,
   onCapture,
   onUpload,
+  onBarcodeLookup,
   guided = null,
   busy = false,
 }: CameraViewProps) {
@@ -288,9 +290,9 @@ export function CameraView({
 
         <div
           style={{
-            display: "flex",
+            display: "grid",
+            gridTemplateColumns: "1fr auto 1fr",
             alignItems: "center",
-            justifyContent: "space-between",
             gap: 8,
             padding: "calc(env(safe-area-inset-top, 0px) + 12px) 14px 12px",
             background: "linear-gradient(180deg, rgba(6,21,18,0.92), rgba(6,21,18,0))",
@@ -301,11 +303,13 @@ export function CameraView({
             zIndex: 3,
           }}
         >
-          <Button variant="ghost" size="sm" onClick={onClose} aria-label="Cerrar cámara">
-            <X size={20} strokeWidth={2} />
-          </Button>
+          <div style={{ display: "flex", justifyContent: "flex-start" }}>
+            <Button variant="ghost" size="sm" onClick={onClose} aria-label="Cerrar cámara">
+              <X size={20} strokeWidth={2} />
+            </Button>
+          </div>
 
-          <div style={{ flex: 1, textAlign: "center", minWidth: 0 }}>
+          <div style={{ textAlign: "center", minWidth: 0 }}>
             <div
               style={{
                 fontSize: 11,
@@ -323,24 +327,23 @@ export function CameraView({
                 fontWeight: 600,
                 color: "#f8fffb",
                 whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
               }}
             >
               {guidedLabel}
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: 6 }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 4 }}>
             <Button
               variant={torch ? "primary" : "ghost"}
               size="sm"
               onClick={() => setTorch((t) => !t)}
               aria-label={torch ? "Apagar linterna" : "Encender linterna"}
+              style={{ padding: "0 8px" }}
             >
               {torch ? <Flashlight size={18} strokeWidth={2} /> : <FlashlightOff size={18} strokeWidth={2} />}
             </Button>
-            <Button variant="ghost" size="sm" onClick={flipCamera} aria-label="Cambiar cámara">
+            <Button variant="ghost" size="sm" onClick={flipCamera} aria-label="Cambiar cámara" style={{ padding: "0 8px" }}>
               <SwitchCamera size={18} strokeWidth={2} />
             </Button>
           </div>
@@ -395,35 +398,82 @@ export function CameraView({
           )}
 
 
+          {/* Retícula centrada de encuadre */}
+          {ready && !error && !permissionDenied && (
+            <div
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                left: "50%",
+                top: "48%",
+                transform: "translate(-50%, -50%)",
+                width: "76%",
+                maxWidth: 320,
+                aspectRatio: guideRatio,
+                borderRadius: 22,
+                border: foundCode ? "2px solid #5eff94" : "1.5px solid rgba(248,255,251,0.45)",
+                boxShadow: "0 0 0 9999px rgba(6,21,18,0.28)",
+                pointerEvents: "none",
+                transition: "border-color 180ms ease",
+              }}
+            >
+              <div
+                style={{
+                  position: "absolute",
+                  left: "50%",
+                  bottom: -30,
+                  transform: "translateX(-50%)",
+                  whiteSpace: "nowrap",
+                  fontSize: 12,
+                  fontWeight: 650,
+                  color: "#f8fffb",
+                  textShadow: "0 1px 6px rgba(0,0,0,0.8)",
+                }}
+              >
+                {guideHint}
+              </div>
+            </div>
+          )}
+
           <AnimatePresence>
             {foundCode && (
-              <motion.div
+              <motion.button
+                type="button"
+                onClick={() => {
+                  if (onBarcodeLookup) {
+                    onClose();
+                    onBarcodeLookup(foundCode);
+                  }
+                }}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
                 style={{
                   position: "absolute",
                   left: "50%",
-                  bottom: 24,
+                  bottom: 132,
                   transform: "translateX(-50%)",
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
-                  background: "rgba(94,255,148,0.16)",
-                  border: "1px solid #5eff94",
+                  background: "rgba(10,31,26,0.92)",
+                  border: "1.5px solid #5eff94",
                   color: "#5eff94",
                   fontSize: 13,
                   fontWeight: 700,
-                  padding: "8px 16px",
+                  padding: "10px 18px",
                   borderRadius: 9999,
                   maxWidth: "88%",
+                  zIndex: 6,
+                  cursor: onBarcodeLookup ? "pointer" : "default",
+                  boxShadow: "0 10px 26px rgba(0,0,0,0.5)",
                 }}
               >
                 <Check size={16} strokeWidth={2.5} />
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                  Código {foundCode}
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {onBarcodeLookup ? `Ver producto ${foundCode}` : `Código ${foundCode}`}
                 </span>
-              </motion.div>
+              </motion.button>
             )}
           </AnimatePresence>
 
@@ -478,11 +528,11 @@ export function CameraView({
 
         <div
           style={{
-            display: "flex",
+            display: "grid",
+            gridTemplateColumns: "1fr auto 1fr",
             alignItems: "center",
-            justifyContent: "space-between",
-            gap: 16,
-            padding: "16px 24px calc(env(safe-area-inset-bottom, 0px) + 18px)",
+            gap: 12,
+            padding: "16px 24px calc(env(safe-area-inset-bottom, 0px) + 20px)",
             background: "linear-gradient(0deg, rgba(6,21,18,0.96), rgba(6,21,18,0))",
             position: "absolute",
             bottom: 0,
@@ -491,16 +541,18 @@ export function CameraView({
             zIndex: 3,
           }}
         >
-          <Button
-            variant="ghost"
-            size="md"
-            onClick={() => fileInputRef.current?.click()}
-            aria-label="Elegir foto de la galería"
-            style={{ flexDirection: "column", gap: 4, fontSize: 10, fontWeight: 700, minWidth: 64 }}
-          >
-            <Images size={22} strokeWidth={2} />
-            Galería
-          </Button>
+          <div style={{ display: "flex", justifyContent: "flex-start" }}>
+            <Button
+              variant="ghost"
+              size="md"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label="Elegir foto de la galería"
+              style={{ flexDirection: "column", gap: 4, fontSize: 10, fontWeight: 700, padding: "6px 10px" }}
+            >
+              <Images size={22} strokeWidth={2} />
+              Galería
+            </Button>
+          </div>
 
           <button
             onClick={capturePhoto}
@@ -520,14 +572,15 @@ export function CameraView({
               justifyContent: "center",
               color: "#062815",
               touchAction: "manipulation",
+              padding: 0,
             }}
           >
             <Camera size={28} strokeWidth={2.5} />
           </button>
 
-          <div style={{ minWidth: 64, textAlign: "center" }}>
-            <div style={{ fontSize: 10, fontWeight: 700, color: "#8ab9a8", letterSpacing: "0.06em" }}>
-              {busy ? "PROCESANDO" : "LISTO"}
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: ready ? "#5eff94" : "#8ab9a8", letterSpacing: "0.06em" }}>
+              {busy ? "PROCESANDO" : ready ? "LISTO" : "INICIANDO"}
             </div>
           </div>
         </div>

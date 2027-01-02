@@ -125,13 +125,9 @@ export function BottomNav({
         <span>{es ? "Carrito" : "Cart"}</span>
       </button>
 
-      {/* Botón óptico central de escaneo */}
-      <div style={{ width: 74, flexShrink: 0, position: "relative" }}>
-        <motion.button
-          type="button"
-          onClick={onScan}
-          whileTap={{ scale: 0.91 }}
-          aria-label={es ? "Escanear producto" : "Scan product"}
+      {/* Botón óptico central de escaneo: wrapper estático centra, motion.button solo escala */}
+      <div style={{ width: 76, flexShrink: 0, position: "relative" }}>
+        <div
           style={{
             position: "absolute",
             left: "50%",
@@ -139,19 +135,36 @@ export function BottomNav({
             transform: "translateX(-50%)",
             width: 60,
             height: 60,
-            borderRadius: 20,
-            border: "3px solid var(--bg)",
-            background: "linear-gradient(135deg, #6dff9f 0%, #24c971 100%)",
-            boxShadow: "0 12px 26px -10px rgba(66,245,138,0.68), inset 0 1px 0 rgba(255,255,255,0.55)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            color: "#05230f",
-            cursor: "pointer",
           }}
         >
-          <ScanLine size={26} strokeWidth={2.5} />
-        </motion.button>
+          <motion.button
+            type="button"
+            onClick={onScan}
+            whileTap={{ scale: 0.92 }}
+            transition={{ type: "spring", stiffness: 520, damping: 28 }}
+            aria-label={es ? "Escanear producto" : "Scan product"}
+            style={{
+              width: 60,
+              height: 60,
+              borderRadius: 20,
+              border: "3px solid var(--bg)",
+              background: "linear-gradient(135deg, #6dff9f 0%, #24c971 100%)",
+              boxShadow: "0 12px 26px -10px rgba(66,245,138,0.68), inset 0 1px 0 rgba(255,255,255,0.55)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#05230f",
+              cursor: "pointer",
+              touchAction: "manipulation",
+              padding: 0,
+            }}
+          >
+            <ScanLine size={26} strokeWidth={2.5} />
+          </motion.button>
+        </div>
       </div>
 
       <button type="button" onClick={() => onNavigate("history")} style={slot(active === "history")} aria-current={active === "history" ? "page" : undefined}>

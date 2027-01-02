@@ -13,6 +13,7 @@ interface CartViewProps {
   onScan: () => void;
   onReplace: (id: string) => void;
   onRemove: (id: string) => void;
+  onOpenItem?: (item: BasketItem) => void;
   onClear: () => void;
 }
 
@@ -23,7 +24,7 @@ function bandOf(score: number | null): "good" | "warn" | "bad" {
   return "bad";
 }
 
-export function CartView({ items, onScan, onReplace, onRemove, onClear }: CartViewProps) {
+export function CartView({ items, onScan, onReplace, onRemove, onOpenItem, onClear }: CartViewProps) {
   const { lang } = usePrefs();
   const es = lang === "es";
 
@@ -167,7 +168,13 @@ export function CartView({ items, onScan, onReplace, onRemove, onClear }: CartVi
                   transition={{ delay: Math.min(idx * 0.04, 0.25) }}
                 >
                   <Card style={{ padding: 12 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <div
+                      role={onOpenItem ? "button" : undefined}
+                      tabIndex={onOpenItem ? 0 : undefined}
+                      onClick={() => onOpenItem?.(it)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onOpenItem?.(it); }}
+                      style={{ display: "flex", alignItems: "center", gap: 12, cursor: onOpenItem ? "pointer" : "default" }}
+                    >
                       <span style={{ width: 4, alignSelf: "stretch", borderRadius: 9999, background: color, flexShrink: 0 }} />
                       {it.thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element

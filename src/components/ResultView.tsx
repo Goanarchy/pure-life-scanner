@@ -52,6 +52,17 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
   const [scoreStuck, setScoreStuck] = useState(false);
   const addInputRef = useRef<HTMLInputElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLElement>(null);
+
+  // Reinicia siempre a "Resumen" cuando se carga otro producto
+  useEffect(() => {
+    setTab("overview");
+  }, [envelope]);
+
+  const jumpToTab = (next: TabId) => {
+    setTab(next);
+    tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   useEffect(() => {
     const el = heroRef.current;
@@ -173,7 +184,17 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
         </div>
       </motion.div>
 
-      <main style={{ maxWidth: 720, margin: "0px auto", padding: "16px 16px 120px", overflowX: "clip", width: "100%" }}>
+      <main style={{ maxWidth: 720, margin: "0px auto", padding: "12px 16px 120px", overflowX: "clip", width: "100%" }}>
+
+        {/* Navegación clara de regreso */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+          <Button variant="ghost" size="sm" onClick={onNewScan} leftIcon={<ArrowLeft size={16} strokeWidth={2.2} />} style={{ padding: "0 8px", color: "var(--ink-muted)" }}>
+            Inicio
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => onTakePhoto(null)} leftIcon={<Camera size={15} strokeWidth={2.2} />} style={{ padding: "0 10px", color: "var(--accent)", fontSize: 12.5, fontWeight: 700 }}>
+            Nuevo escaneo
+          </Button>
+        </div>
 
         {/* Product Header Card */}
         <motion.section ref={heroRef} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05, duration: 0.4, ease: [0.22, 1, 0.36, 1] }}>
@@ -326,7 +347,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
               <Button
                 key={tile.id}
                 variant="ghost"
-                onClick={() => setTab(tile.id)}
+                onClick={() => jumpToTab(tile.id)}
                 style={{
                   flexDirection: "column",
                   alignItems: "flex-start",
@@ -357,7 +378,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
         </motion.section>
 
         {/* Tabs */}
-          <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} style={{ marginTop: 20 }}>
+          <motion.section ref={tabsRef} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} style={{ marginTop: 20, scrollMarginTop: 76 }}>
             <Tabs
               tabs={tabs.map(t => ({ id: t.id, label: t.label, icon: t.icon }))}
               activeTab={tab}

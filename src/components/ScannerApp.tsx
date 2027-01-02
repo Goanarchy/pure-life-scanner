@@ -41,7 +41,7 @@ import {
   type HistoryRecord,
 } from "@/lib/client/history";
 import { isMobileLike, useOnline } from "@/lib/client/hooks";
-import { hasAnyNutrient } from "@/lib/client/nutritionView";
+import { hasAnyNutrient, resultTitle } from "@/lib/client/nutritionView";
 import type { DictKey } from "@/lib/i18n/dictionary";
 
 const MAX_PHOTOS = 4;
@@ -179,8 +179,10 @@ export default function ScannerApp() {
   }
 
   /* Cart helpers */
+  const lastRecordIdRef = useRef<string | null>(null);
+
   function addEnvelopeToBasket(e: ResultEnvelope, thumb: string | null) {
-    const item = basketItemFromResult(e.result[lang], thumb);
+    const item = basketItemFromResult(e.result[lang], thumb, lastRecordIdRef.current ?? undefined);
     const target = replaceTargetRef.current;
     replaceTargetRef.current = null;
     setBasket((prev) => {
@@ -192,6 +194,18 @@ export default function ScannerApp() {
       return next;
     });
     showToast(lang === "es" ? "Añadido al carrito" : "Added to cart");
+  }
+
+  function openBasketItem(item: BasketItem) {
+    const match =
+      (item.recordId ? history.find((h) => h.id === item.recordId) : undefined) ??
+      (item.barcode ? history.find((h) => h.result.es.product_identity.barcode === item.barcode) : undefined) ??
+      history.find((h) => resultTitle(h.result[lang]) === item.title);
+    if (match) {
+      openRecord(match);
+    } else if (item.barcode) {
+      void lookupBarcode(item.barcode);
+    }
   }
 
   function removeFromBasket(id: string) {
@@ -236,8 +250,10 @@ export default function ScannerApp() {
 
   /* History */
   async function persist(env: ResultEnvelope, thumb: string | null) {
+    const id = newHistoryId();
+    lastRecordIdRef.current = id;
     const rec: HistoryRecord = {
-      id: newHistoryId(),
+      id,
       savedAt: Date.now(),
       thumb,
       result: env.result,
@@ -292,6 +308,7 @@ export default function ScannerApp() {
         return;
       }
       const env = data as ResultEnvelope;
+      barcodeRef.current = barcode;
       setEnvelope(env);
       setNeedPhoto(deriveNeedPhoto(null, env.result.es));
       setNav("home");
@@ -370,6 +387,12 @@ export default function ScannerApp() {
         onError: (e) => {
           if (runIdRef.current !== runId) return;
           setScanningState(null);
+          // Fallback automático: si la IA de foto no está configurada en el servidor
+          // pero el escáner leyó el código de barras, resuelve el producto al instante.
+          if (e.code === "VISION_NOT_CONFIGURED" && barcode) {
+            void lookupBarcode(barcode);
+            return;
+          }
           setError(e);
         },
       },
@@ -545,7 +568,7 @@ export default function ScannerApp() {
   function navigate(tab: NavKey) {
     setSheet(null);
     setError(null);
-    if (tab === "home" && nav === "home" && envelope) {
+    if (tab === "home") {
       goHome();
       return;
     }
@@ -585,7 +608,13 @@ export default function ScannerApp() {
   const busy = Boolean(scanning) || preparing;
   const headerStatus: "live" | "demo" | "offline" = !online ? "offline" : health?.aiConfigured ? "live" : "demo";
   const inCart = Boolean(
-    envelope && basket.some((b) => b.title === envelope.result[lang].product_identity.name || (envelope.result.es.product_identity.barcode && b.id.startsWith(envelope.result.es.product_identity.barcode))),
+    envelope &&
+      basket.some(
+        (b) =>
+          (envelope.result.es.product_identity.barcode &&
+            b.barcode === envelope.result.es.product_identity.barcode) ||
+          b.title === resultTitle(envelope.result[lang]),
+      ),
   );
 
   return (
@@ -603,6 +632,7 @@ export default function ScannerApp() {
                 onScan={() => openCameraFor(null)}
                 onReplace={replaceInBasket}
                 onRemove={removeFromBasket}
+                onOpenItem={openBasketItem}
                 onClear={() => {
                   setBasket([]);
                   saveBasket([]);
@@ -686,6 +716,7 @@ export default function ScannerApp() {
           busy={preparing}
           onCapture={onCameraCapture}
           onUpload={onCameraUpload}
+          onBarcodeLookup={(code) => void lookupBarcode(code)}
         />
 
         {scanning && (

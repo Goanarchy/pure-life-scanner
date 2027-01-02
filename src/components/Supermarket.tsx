@@ -10,6 +10,8 @@ import { resultTitle } from "@/lib/client/nutritionView";
 
 export interface BasketItem {
   id: string;
+  recordId?: string;
+  barcode?: string | null;
   title: string;
   score: number | null;
   grade: string;
@@ -23,11 +25,13 @@ export interface BasketItem {
   ingredients: number;
 }
 
-export function basketItemFromResult(result: ScanResult, thumb: string | null): BasketItem {
+export function basketItemFromResult(result: ScanResult, thumb: string | null, recordId?: string): BasketItem {
   const per = result.nutrition_analysis.per_100_units;
   const audit = result.ingredients_audit;
   return {
     id: `${result.product_identity.barcode ?? "p"}-${Date.now()}`,
+    recordId,
+    barcode: result.product_identity.barcode ?? null,
     title: resultTitle(result),
     score: result.deterministic_verdict.score_0_to_100,
     grade: result.deterministic_verdict.grade_label,

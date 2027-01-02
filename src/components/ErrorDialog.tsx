@@ -23,24 +23,30 @@ export function ErrorDialog({
 }) {
   const { lang } = usePrefs();
   const isEs = lang === "es";
-  const title = isEs ? "No pudimos leer esto" : "We couldn't read this";
+  const title = !error
+    ? ""
+    : error.code === "VISION_NOT_CONFIGURED"
+      ? isEs ? "IA de fotos sin configurar" : "Photo AI not configured"
+      : isEs ? "No pudimos leer esto" : "We couldn't read this";
   const body = !error
     ? ""
     : error.code === "VISION_NOT_CONFIGURED"
       ? isEs
-        ? "El escáner no está listo en este momento. Puedes probar con un ejemplo."
-        : "The scanner isn't ready right now. You can try an example."
-      : error.code === "NO_IMAGE"
+        ? "El análisis por foto requiere GEMINI_API_KEY en el servidor (Vercel). Mientras tanto puedes escanear o escribir cualquier código de barras EAN/UPC o probar un ejemplo."
+        : "Photo label analysis requires GEMINI_API_KEY on the server (Vercel). You can still look up any EAN/UPC barcode or try an example."
+      : error.code === "NOT_FOUND"
         ? isEs
-          ? "Falta una foto para analizar."
-          : "A photo is needed to analyze."
-        : error.code === "NETWORK" || error.code === "VISION_NETWORK_ERROR"
+          ? "No encontramos este código de barras en OFF, UPCitemdb ni USDA. Toma una foto de la etiqueta."
+          : "This barcode wasn't found in OFF, UPCitemdb, or USDA. Take a photo of the label."
+        : error.code === "NO_IMAGE"
           ? isEs
-            ? "Hubo un problema de conexión. Intenta de nuevo."
-            : "There was a connection issue. Please try again."
-          : isEs
-            ? "Prueba con una foto más clara y con buena luz."
-            : "Try a clearer photo with good light.";
+            ? "Falta una foto para analizar."
+            : "A photo is needed to analyze."
+          : error.code === "NETWORK" || error.code === "VISION_NETWORK_ERROR"
+            ? isEs
+              ? "Hubo un problema de conexión. Intenta de nuevo."
+              : "There was a connection issue. Please try again."
+            : error.detail || (isEs ? "Prueba con una foto más clara y con buena luz." : "Try a clearer photo with good light.");
 
   return (
     <AnimatePresence>
