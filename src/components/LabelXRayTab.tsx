@@ -33,6 +33,7 @@ interface LabelXRayTabProps {
   result: ScanResult;
   onOpenSheet: (sheet: SheetState) => void;
   onTakePhoto: (angle: RequestPhotoEvent["angle"] | null) => void;
+  onExploreLabel?: (category: string) => void;
 }
 
 const CAT_META: Record<LabelCategory, { icon: typeof Award; color: string; bg: string }> = {
@@ -56,7 +57,7 @@ const TRUST_CHIP: Record<TrustLevel, "success" | "info" | "warning" | "default">
   info: "default",
 };
 
-export function LabelXRayTab({ result, onOpenSheet, onTakePhoto }: LabelXRayTabProps) {
+export function LabelXRayTab({ result, onOpenSheet, onTakePhoto, onExploreLabel }: LabelXRayTabProps) {
   const { lang } = usePrefs();
   const es = lang === "es";
   const [filter, setFilter] = useState<LabelCategory | "all">("all");
@@ -83,6 +84,7 @@ export function LabelXRayTab({ result, onOpenSheet, onTakePhoto }: LabelXRayTabP
   );
 
   const handleTap = (it: DecodedLabelItem) => {
+    onExploreLabel?.(it.category);
     if (it.sheetRef) {
       onOpenSheet(it.sheetRef);
     } else {

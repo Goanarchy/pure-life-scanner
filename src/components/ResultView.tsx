@@ -36,6 +36,7 @@ interface ResultViewProps {
   inCart?: boolean;
   onAddToCart?: () => void;
   onOpenBasket?: () => void;
+  onExploreLabel?: (category: string) => void;
 }
 
 type TabId = "overview" | "nutrition" | "ingredients" | "label" | "radar";
@@ -47,7 +48,7 @@ const EXPLAIN_TEXTS = {
   radar: "Alertas de seguridad, restricciones por país y estudios recientes. Toca para ver detalles y fuente.",
 };
 
-export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpenSheet, onNewScan, onTakePhoto, onAddFiles, onRetryRadar, inCart, onAddToCart, onOpenBasket }: ResultViewProps) {
+export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpenSheet, onNewScan, onTakePhoto, onAddFiles, onRetryRadar, inCart, onAddToCart, onOpenBasket, onExploreLabel }: ResultViewProps) {
   const { lang } = usePrefs();
   const [tab, setTab] = useState<TabId>("overview");
   const [explainOpen, setExplainOpen] = useState<string | null>(null);
@@ -400,7 +401,7 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
             {tab === "overview" && <OverviewTab result={result} v={v} score={score} onExplain={setExplainOpen} onOpenLabelTab={() => jumpToTab("label")} />}
             {tab === "nutrition" && <NutritionTab result={result} onExplain={setExplainOpen} />}
             {tab === "ingredients" && <IngredientsTab result={result} onOpenSheet={onOpenSheet} onExplain={setExplainOpen} />}
-            {tab === "label" && <LabelXRayTab result={result} onOpenSheet={onOpenSheet} onTakePhoto={onTakePhoto} />}
+            {tab === "label" && <LabelXRayTab result={result} onOpenSheet={onOpenSheet} onTakePhoto={onTakePhoto} onExploreLabel={onExploreLabel} />}
             {tab === "radar" && <RadarTab result={result} meta={meta} onOpenSheet={onOpenSheet} onExplain={setExplainOpen} />}
           </motion.div>
 

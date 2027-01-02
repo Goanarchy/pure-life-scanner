@@ -2,8 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { ShieldCheck, Download, Trash2, Check } from "lucide-react";
+import { ShieldCheck, Download, Trash2, Check, Sparkles } from "lucide-react";
 import { Button, Card } from "./UI";
+import {
+  clearLumiStorage,
+  loadLumiPrefs,
+  saveLumiPrefs,
+  type LumiMode,
+} from "@/lib/lumi/state";
 import {
   clearHistory,
   clearProfile,
@@ -85,6 +91,14 @@ export function ProfilePanel({ onProfileChange, onDataCleared }: ProfilePanelPro
   const es = lang === "es";
   const [profile, setProfile] = useState<UserHealthProfile>(emptyProfile);
   const [savedPulse, setSavedPulse] = useState(false);
+  const [lumiMode, setLumiMode] = useState<LumiMode>(() => loadLumiPrefs().mode);
+
+  const changeLumiMode = (mode: LumiMode) => {
+    setLumiMode(mode);
+    const current = loadLumiPrefs();
+    saveLumiPrefs({ ...current, mode, snoozed: false });
+    window.dispatchEvent(new Event("pls-lumi-prefs"));
+  };
 
   useEffect(() => {
     void getProfile().then((stored) => {
@@ -133,6 +147,8 @@ export function ProfilePanel({ onProfileChange, onDataCleared }: ProfilePanelPro
   const wipeAll = async () => {
     await clearProfile();
     await clearHistory();
+    clearLumiStorage();
+    setLumiMode("active");
     try {
       localStorage.removeItem("pls.basket");
       localStorage.removeItem("pls.trips");
@@ -272,6 +288,32 @@ export function ProfilePanel({ onProfileChange, onDataCleared }: ProfilePanelPro
               style={chipStyle(profile.goals.includes(opt.id))}
             >
               {es ? opt.es : opt.en}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      {/* Lumi Assistant Preferences */}
+      <Card style={{ padding: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+          <Sparkles size={15} style={{ color: "var(--accent)" }} />
+          <div className="pls-eyebrow" style={{ margin: 0 }}>{es ? "Asistente Lumi" : "Lumi Companion"}</div>
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          {(
+            [
+              ["active", es ? "Activo" : "Active"],
+              ["quiet", es ? "Silencioso" : "Quiet"],
+              ["hidden", es ? "Oculto" : "Hidden"],
+            ] as [LumiMode, string][]
+          ).map(([m, label]) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => changeLumiMode(m)}
+              style={{ ...chipStyle(lumiMode === m), flex: 1 }}
+            >
+              {label}
             </button>
           ))}
         </div>

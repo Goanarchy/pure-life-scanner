@@ -5,6 +5,15 @@ import { motion, AnimatePresence } from "motion/react";
 import { DesignTokens } from "@/components/DesignTokens";
 import { IntroSplash } from "@/components/IntroSplash";
 import { BottomNav, type NavKey } from "@/components/BottomNav";
+import { LumiCompanion } from "@/components/lumi/LumiCompanion";
+import {
+  applyLumiEvent,
+  loadLumiProgress,
+  productProgressKey,
+  saveLumiProgress,
+  type LumiProgress,
+} from "@/lib/lumi/state";
+import type { LumiAction } from "@/lib/lumi/qaEngine";
 import { CartView } from "@/components/CartView";
 import { HistoryView } from "@/components/HistoryView";
 import { ProfilePanel } from "@/components/ProfilePanel";
@@ -93,6 +102,18 @@ export default function ScannerApp() {
 
   /* Profile v2.0 (unified IndexedDB) */
   const [profileFlags, setProfileFlags] = useState<ProfileRuleFlags | null>(null);
+  const [lumiProgress, setLumiProgress] = useState<LumiProgress>(() => loadLumiProgress());
+
+  const bumpLumi = useCallback(
+    (event: Parameters<typeof applyLumiEvent>[1]) => {
+      setLumiProgress((prev) => {
+        const { progress: next } = applyLumiEvent(prev, event);
+        saveLumiProgress(next);
+        return next;
+      });
+    },
+    [],
+  );
 
   /* Scanning & Barcode */
   const [scanning, setScanning] = useState<ScanState | null>(null);
@@ -198,6 +219,10 @@ export default function ScannerApp() {
     setBasket((prev) => {
       let next: BasketItem[];
       if (target && prev.some((x) => x.id === target)) {
+        const old = prev.find((x) => x.id === target);
+        if (old && old.score !== null && old.score < 50 && item.score !== null && item.score >= 70) {
+          bumpLumi({ kind: "healthy_swap" });
+        }
         next = prev.map((x) => (x.id === target ? item : x));
       } else {
         const dupIdx = prev.findIndex((x) => isSameBasketProduct(x, e));
@@ -294,6 +319,7 @@ export default function ScannerApp() {
     lastRecordIdRef.current = rec.id;
     await saveHistory(rec);
     setHistory(await listHistory());
+    bumpLumi({ kind: "scan", productKey: productProgressKey(env.result.es), isDemo: Boolean(env.meta.demo) });
     if (dup && !env.meta.demo) {
       showToast(lang === "es" ? "Producto actualizado en tu historial" : "Updated existing product in history");
     }
@@ -687,11 +713,17 @@ export default function ScannerApp() {
           ) : nav === "profile" ? (
             <motion.main key="profile" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} style={{ maxWidth: 760, width: "100%", margin: "0 auto", padding: "18px 16px 120px" }}>
               <ProfilePanel
-                onProfileChange={(flags) => setProfileFlags(flags)}
+                onProfileChange={(flags) => {
+                  setProfileFlags(flags);
+                  if (flags.allergenFlags.length > 0 || flags.strictSodium || flags.strictAddedSugar || flags.isChild || flags.isPregnant) {
+                    bumpLumi({ kind: "profile_configured" });
+                  }
+                }}
                 onDataCleared={() => {
                   setHistory([]);
                   setBasket([]);
                   setProfileFlags(null);
+                  setLumiProgress(loadLumiProgress());
                   showToast(lang === "es" ? "Datos locales borrados" : "Local data cleared");
                 }}
               />
@@ -711,6 +743,7 @@ export default function ScannerApp() {
                 inCart={inCart}
                 onAddToCart={() => addEnvelopeToBasket(envelope, photosRef.current[0]?.thumb ?? null)}
                 onOpenBasket={() => navigate("cart")}
+                onExploreLabel={(category) => bumpLumi({ kind: "label_explore", category })}
               />
             </motion.div>
           ) : (
@@ -781,6 +814,45 @@ export default function ScannerApp() {
             <SheetContents sheet={shownSheet} result={envelope.result[lang]} meta={envelope.meta} />
           )}
         </Sheet>
+
+        <LumiCompanion
+          nav={nav}
+          result={envelope ? envelope.result[lang] : null}
+          needPhoto={Boolean(needPhoto)}
+          needPhotoAngle={needPhoto?.angle ?? null}
+          scanning={Boolean(scanning)}
+          barcodeLoading={barcodeLoading}
+          cameraOpen={cameraOpen}
+          modalOpen={sheet !== null || error !== null}
+          online={online}
+          basket={basket}
+          history={history}
+          profileFlags={profileFlags}
+          progressOverride={lumiProgress}
+          onProgressChange={setLumiProgress}
+          onAction={(action: LumiAction) => {
+            switch (action.kind) {
+              case "open_breakdown":
+                setSheet({ kind: "breakdown" });
+                break;
+              case "open_camera":
+                openCameraFor(null);
+                break;
+              case "open_profile":
+                navigate("profile");
+                break;
+              case "open_cart":
+                navigate("cart");
+                break;
+              case "open_demo":
+                void runDemo("granola");
+                break;
+              case "replace_item":
+                if (action.payload) replaceInBasket(action.payload);
+                break;
+            }
+          }}
+        />
 
         <div style={{ pointerEvents: "none", position: "fixed", bottom: "max(88px, calc(env(safe-area-inset-bottom) + 84px))", left: 0, right: 0, zIndex: 80, display: "flex", justifyContent: "center", padding: "0 16px" }}>
           {(notice || toastText) && (
