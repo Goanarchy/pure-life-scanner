@@ -71,7 +71,17 @@ export async function POST(request: Request) {
     ).catch(() => ({ ok: false, items: [] })),
   ]);
 
-  const ingredientsRaw = usda?.ingredientsRaw ?? [];
+  const ingredientsRaw =
+    off?.ingredientsRaw && off.ingredientsRaw.length > 0
+      ? off.ingredientsRaw
+      : usda?.ingredientsRaw ?? [];
+  const nutritionPer100 = off?.per100 ?? usda?.per100 ?? null;
+  const nutritionBasis: "g" | "ml" | "unknown" = off?.per100
+    ? off.basisUnit ?? "g"
+    : usda?.per100
+      ? usda.basisUnit
+      : "unknown";
+  const nutritionServing = off?.per100 ? off.servingSize ?? null : usda?.servingSize ?? null;
   const resolved = resolveIngredients(ingredientsRaw);
   const curated = buildCuratedRestrictions(resolved);
 
@@ -84,22 +94,22 @@ export async function POST(request: Request) {
     demo: false,
     notes: [
       {
-        es: "Consulta rápida por código de barras (OFF + UPCitemdb + USDA + openFDA). Para análisis completo de ingredientes, toma una foto de la etiqueta.",
-        en: "Fast barcode lookup (OFF + UPCitemdb + USDA + openFDA). Take a label photo for a full ingredient audit.",
+        es: "Consulta rápida por código de barras (OFF + UPCitemdb + USDA + openFDA).",
+        en: "Fast barcode lookup (OFF + UPCitemdb + USDA + openFDA).",
       },
     ],
   };
 
   const built = buildScan({
     quality: {
-      confidence: usda?.per100 ? "medium" : "low",
-      needs_additional_photo: !usda?.per100 || ingredientsRaw.length === 0,
-      additional_photo_reason: !usda?.per100
+      confidence: nutritionPer100 && ingredientsRaw.length > 0 ? "high" : nutritionPer100 ? "medium" : "low",
+      needs_additional_photo: !nutritionPer100 || ingredientsRaw.length === 0,
+      additional_photo_reason: !nutritionPer100
         ? "Encontramos el producto, pero falta la tabla nutricional completa. Toma una foto de la etiqueta."
         : ingredientsRaw.length === 0
-          ? "Encontramos la nutrición oficial en USDA, pero falta la lista de ingredientes."
+          ? "Encontramos la tabla nutricional, pero falta la lista de ingredientes."
           : null,
-      requested_angle: !usda?.per100 ? "nutrition_facts" : ingredientsRaw.length === 0 ? "ingredients_list" : null,
+      requested_angle: !nutritionPer100 ? "nutrition_facts" : ingredientsRaw.length === 0 ? "ingredients_list" : null,
     },
     identity: {
       brand,
@@ -115,16 +125,16 @@ export async function POST(request: Request) {
       verified_via: off?.found && usda?.found ? "barcode_off+usda+label" : usda?.found ? "barcode_usda" : "barcode_off",
     },
     radiography: makeEmptyRadiography(),
-    nutritionExtraction: usda?.per100
+    nutritionExtraction: nutritionPer100
       ? {
-          serving_size_raw: usda.servingSize,
+          serving_size_raw: nutritionServing,
           servings_per_container_raw: null,
-          basis_unit: usda.basisUnit,
+          basis_unit: nutritionBasis,
           panel_basis: "per_100",
-          panel_values: usda.per100,
+          panel_values: nutritionPer100,
           other_nutrients: [],
           panel_complete: true,
-          confidence: "medium",
+          confidence: off?.per100 ? "high" : "medium",
         }
       : {
           serving_size_raw: null,

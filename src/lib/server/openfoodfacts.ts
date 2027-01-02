@@ -6,6 +6,8 @@
  * - retries on 429/503/network errors.
  */
 
+import { emptyNutrientPanel, type NutrientPanel } from "@/lib/contracts/schemas";
+
 export interface OffLookup {
   ok: boolean;
   found: boolean;
@@ -15,7 +17,32 @@ export interface OffLookup {
   category: string | null;
   netContent: string | null;
   imageUrl: string | null;
+  servingSize?: string | null;
+  basisUnit?: "g" | "ml" | "unknown";
+  per100?: NutrientPanel | null;
+  ingredientsRaw?: string[];
   source: "barcode" | "search" | null;
+}
+
+export interface OffNutrimentsRaw {
+  "energy-kcal_100g"?: number;
+  "energy-kj_100g"?: number;
+  fat_100g?: number;
+  "saturated-fat_100g"?: number;
+  "trans-fat_100g"?: number;
+  cholesterol_100g?: number;
+  sodium_100g?: number;
+  salt_100g?: number;
+  carbohydrates_100g?: number;
+  fiber_100g?: number;
+  sugars_100g?: number;
+  "added-sugars_100g"?: number;
+  proteins_100g?: number;
+  "vitamin-d_100g"?: number;
+  calcium_100g?: number;
+  iron_100g?: number;
+  potassium_100g?: number;
+  [key: string]: unknown;
 }
 
 export interface OffProductRaw {
@@ -28,6 +55,11 @@ export interface OffProductRaw {
   categories?: string;
   categories_tags?: string[];
   quantity?: string;
+  serving_size?: string;
+  ingredients_text?: string;
+  ingredients_text_en?: string;
+  ingredients_text_es?: string;
+  nutriments?: OffNutrimentsRaw;
   image_front_small_url?: string;
   image_front_url?: string;
   image_url?: string;
@@ -180,13 +212,82 @@ export class OpenFoodFactsClient {
     return cleanString(p.product_name) ?? cleanString(p.product_name_es) ?? cleanString(p.product_name_en) ?? cleanString(p.generic_name);
   }
 
+  private numVal(v: unknown): number | null {
+    const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+
+  private mapNutriments(n: OffNutrimentsRaw | undefined): NutrientPanel | null {
+    if (!n || typeof n !== "object") return null;
+    const p = emptyNutrientPanel();
+    let count = 0;
+    const set = (k: keyof NutrientPanel, val: number | null) => {
+      if (val !== null) { p[k] = val; count++; }
+    };
+    set("energy_kcal", this.numVal(n["energy-kcal_100g"]));
+    set("energy_kj", this.numVal(n["energy-kj_100g"]));
+    set("total_fat_g", this.numVal(n.fat_100g));
+    set("saturated_fat_g", this.numVal(n["saturated-fat_100g"]));
+    set("trans_fat_g", this.numVal(n["trans-fat_100g"]));
+    const cholG = this.numVal(n.cholesterol_100g);
+    set("cholesterol_mg", cholG !== null ? Math.round(cholG * 1000 * 10) / 10 : null);
+    const sodG = this.numVal(n.sodium_100g);
+    const saltG = this.numVal(n.salt_100g);
+    set("sodium_mg", sodG !== null ? Math.round(sodG * 1000 * 10) / 10 : saltG !== null ? Math.round(saltG * 400 * 10) / 10 : null);
+    set("salt_g", saltG);
+    set("total_carbohydrate_g", this.numVal(n.carbohydrates_100g));
+    set("dietary_fiber_g", this.numVal(n.fiber_100g));
+    set("total_sugars_g", this.numVal(n.sugars_100g));
+    set("added_sugars_g", this.numVal(n["added-sugars_100g"]));
+    set("protein_g", this.numVal(n.proteins_100g));
+    const vitD = this.numVal(n["vitamin-d_100g"]);
+    set("vitamin_d_mcg", vitD !== null ? Math.round(vitD * 1e6 * 100) / 100 : null);
+    const caG = this.numVal(n.calcium_100g);
+    set("calcium_mg", caG !== null ? Math.round(caG * 1000 * 10) / 10 : null);
+    const feG = this.numVal(n.iron_100g);
+    set("iron_mg", feG !== null ? Math.round(feG * 1000 * 100) / 100 : null);
+    const kG = this.numVal(n.potassium_100g);
+    set("potassium_mg", kG !== null ? Math.round(kG * 1000 * 10) / 10 : null);
+    return count > 0 ? p : null;
+  }
+
+  private splitIngredients(raw: string | null): string[] {
+    if (!raw) return [];
+    const out: string[] = [];
+    let buf = "";
+    let depth = 0;
+    for (const ch of raw) {
+      if (ch === "(" || ch === "[") depth++;
+      else if ((ch === ")" || ch === "]") && depth > 0) depth--;
+      if ((ch === "," || ch === ";") && depth === 0) {
+        const clean = buf.trim().replace(/\.$/, "");
+        if (clean) out.push(clean);
+        buf = "";
+      } else {
+        buf += ch;
+      }
+    }
+    const last = buf.trim().replace(/\.$/, "");
+    if (last) out.push(last);
+    return out.filter((s) => s.length >= 2 && s.length <= 160).slice(0, 60);
+  }
+
   private mapProduct(p: OffProductRaw, source: "barcode" | "search"): OffLookup {
     const name = this.productName(p);
     const brand = cleanString(p.brands);
     const category = cleanString(p.categories) ?? cleanString(Array.isArray(p.categories_tags) ? p.categories_tags[0]?.replace(/^..:/, "").replace(/-/g, " ") : null);
     const netContent = cleanString(p.quantity, 60);
-    const imageUrl = cleanString(p.image_front_small_url, 500) ?? cleanString(p.image_front_url, 500) ?? cleanString(p.image_url, 500);
+    const servingSize = cleanString(p.serving_size, 60);
+    const imageUrl = cleanString(p.image_front_url, 500) ?? cleanString(p.image_front_small_url, 500) ?? cleanString(p.image_url, 500);
     const barcode = normalizeBarcode(typeof p.code === "string" ? p.code : null);
+    const qtyLower = `${netContent ?? ""} ${servingSize ?? ""}`.toLowerCase();
+    const basisUnit: "g" | "ml" | "unknown" = /\b(ml|fl\s*oz|l|liter|litre|cl)\b/.test(qtyLower) ? "ml" : "g";
+    const ingText =
+      (typeof p.ingredients_text === "string" && p.ingredients_text.trim()) ||
+      (typeof p.ingredients_text_en === "string" && p.ingredients_text_en.trim()) ||
+      (typeof p.ingredients_text_es === "string" && p.ingredients_text_es.trim()) ||
+      null;
+    const per100 = this.mapNutriments(p.nutriments);
     return {
       ok: true,
       found: Boolean(name || brand || barcode),
@@ -196,6 +297,10 @@ export class OpenFoodFactsClient {
       category,
       netContent,
       imageUrl,
+      servingSize,
+      basisUnit: per100 ? basisUnit : "unknown",
+      per100,
+      ingredientsRaw: this.splitIngredients(ingText),
       source,
     };
   }
@@ -209,7 +314,7 @@ export class OpenFoodFactsClient {
     const now = Date.now();
     if (cached && cached.expiresAt > now) return cached.value;
 
-    const fields = "code,product_name,product_name_es,product_name_en,generic_name,brands,categories,categories_tags,quantity,image_front_small_url,image_front_url,image_url";
+    const fields = "code,product_name,product_name_es,product_name_en,generic_name,brands,categories,categories_tags,quantity,serving_size,ingredients_text,ingredients_text_en,ingredients_text_es,nutriments,image_front_small_url,image_front_url,image_url";
     let last: OffLookup = { ...EMPTY_LOOKUP, barcode: code };
     for (const candidate of barcodeVariants(code)) {
       const url = `${this.config.baseUrl}/api/v2/product/${encodeURIComponent(candidate)}.json?fields=${encodeURIComponent(fields)}`;

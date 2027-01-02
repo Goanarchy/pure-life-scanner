@@ -459,11 +459,27 @@ async function runLive(
   }
 
   let usdaUsed = false;
+  if (merged.blockingMissing.includes("nutrition") && off?.per100) {
+    mergedEx.nutrition_label = {
+      serving_size_raw: off.servingSize ?? null,
+      servings_per_container_raw: null,
+      basis_unit: off.basisUnit ?? "g",
+      panel_basis: "per_100",
+      panel_values: off.per100,
+      other_nutrients: [],
+      panel_complete: true,
+      confidence: "high",
+    };
+  }
+  if (merged.blockingMissing.includes("ingredients") && off?.ingredientsRaw && off.ingredientsRaw.length > 0) {
+    mergedEx.ingredients_raw = off.ingredientsRaw;
+    mergedEx.ingredients_list_complete = true;
+  }
   if (usdaOutcome && usdaOutcome.found) {
     if (!id.brand && usdaOutcome.brand) id.brand = usdaOutcome.brand;
     if (!id.name && usdaOutcome.name) id.name = usdaOutcome.name;
     if (!id.category && usdaOutcome.category) id.category = usdaOutcome.category;
-    if (merged.blockingMissing.includes("nutrition") && usdaOutcome.per100) {
+    if (merged.blockingMissing.includes("nutrition") && !off?.per100 && usdaOutcome.per100) {
       mergedEx.nutrition_label = {
         serving_size_raw: usdaOutcome.servingSize,
         servings_per_container_raw: null,
@@ -476,7 +492,7 @@ async function runLive(
       };
       usdaUsed = true;
     }
-    if (merged.blockingMissing.includes("ingredients") && usdaOutcome.ingredientsRaw.length > 0) {
+    if (merged.blockingMissing.includes("ingredients") && !(off?.ingredientsRaw && off.ingredientsRaw.length > 0) && usdaOutcome.ingredientsRaw.length > 0) {
       mergedEx.ingredients_raw = usdaOutcome.ingredientsRaw;
       mergedEx.ingredients_list_complete = true;
       usdaUsed = true;
