@@ -34,6 +34,9 @@ interface ResultViewProps {
   onAddFiles: (files: File[]) => void;
   onRetryRadar?: () => void;
   inCart?: boolean;
+  cartCount?: number;
+  fromCart?: boolean;
+  cartScanActive?: boolean;
   onAddToCart?: () => void;
   onOpenBasket?: () => void;
   onExploreLabel?: (category: string) => void;
@@ -48,7 +51,7 @@ const EXPLAIN_TEXTS = {
   radar: "Alertas de seguridad, restricciones por país y estudios recientes. Toca para ver detalles y fuente.",
 };
 
-export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpenSheet, onNewScan, onTakePhoto, onAddFiles, onRetryRadar, inCart, onAddToCart, onOpenBasket, onExploreLabel }: ResultViewProps) {
+export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpenSheet, onNewScan, onTakePhoto, onAddFiles, onRetryRadar, inCart, cartCount = 0, fromCart = false, cartScanActive = false, onAddToCart, onOpenBasket, onExploreLabel }: ResultViewProps) {
   const { lang } = usePrefs();
   const [tab, setTab] = useState<TabId>("overview");
   const [explainOpen, setExplainOpen] = useState<string | null>(null);
@@ -190,13 +193,19 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
 
       <main style={{ maxWidth: 720, margin: "0px auto", padding: "12px 16px 120px", overflowX: "clip", width: "100%" }}>
 
-        {/* Navegación clara de regreso */}
+        {/* Navegación clara de regreso (conserva contexto de Carrito!) */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-          <Button variant="ghost" size="sm" onClick={onNewScan} leftIcon={<ArrowLeft size={16} strokeWidth={2.2} />} style={{ padding: "0 8px", color: "var(--ink-muted)" }}>
-            Inicio
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(fromCart || cartScanActive) && onOpenBasket ? onOpenBasket : onNewScan}
+            leftIcon={<ArrowLeft size={16} strokeWidth={2.2} />}
+            style={{ padding: "0 8px", color: "var(--ink-muted)" }}
+          >
+            {(fromCart || cartScanActive) && onOpenBasket ? "Carrito" : "Inicio"}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => onTakePhoto(null)} leftIcon={<Camera size={15} strokeWidth={2.2} />} style={{ padding: "0 10px", color: "var(--accent)", fontSize: 12.5, fontWeight: 700 }}>
-            Nuevo escaneo
+            Escanear otro
           </Button>
         </div>
 
@@ -230,21 +239,36 @@ export function ResultView({ envelope, needPhoto, photoCount, addingPhoto, onOpe
                     No logramos identificar el producto, pero analizamos todo lo que se lee en la etiqueta.
                   </div>
                 )}
-                <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                {/* Barra guiada de continuidad con el carrito */}
+                <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
                   {inCart ? (
                     <>
-                      <Chip variant="success" size="sm">En tu carrito</Chip>
-                      {onOpenBasket && (
-                        <Button variant="ghost" size="sm" onClick={onOpenBasket} style={{ fontSize: 12, color: "var(--accent)", padding: 0 }}>
-                          Ver carrito
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <Chip variant="success" size="sm">✓ En tu carrito{cartCount > 0 ? ` (${cartCount})` : ""}</Chip>
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                        <Button variant="secondary" size="sm" fullWidth onClick={() => onTakePhoto(null)} style={{ fontSize: 12, padding: "0 10px" }}>
+                          Escanear otro
                         </Button>
-                      )}
+                        {onOpenBasket && (
+                          <Button variant="primary" size="sm" fullWidth onClick={onOpenBasket} style={{ fontSize: 12, padding: "0 10px" }}>
+                            Ir al carrito
+                          </Button>
+                        )}
+                      </div>
                     </>
                   ) : (
                     onAddToCart && (
-                      <Button variant="secondary" size="sm" onClick={onAddToCart} style={{ fontSize: 12 }}>
-                        + Añadir al carrito
-                      </Button>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <Button variant={cartScanActive ? "primary" : "secondary"} size="sm" onClick={onAddToCart} style={{ fontSize: 12.5, fontWeight: 750 }}>
+                          + Añadir al carrito
+                        </Button>
+                        {cartScanActive && onOpenBasket && (
+                          <Button variant="ghost" size="sm" onClick={onOpenBasket} style={{ fontSize: 12, color: "#9fd8c2", padding: "0 6px" }}>
+                            Volver al carrito
+                          </Button>
+                        )}
+                      </div>
                     )
                   )}
                 </div>

@@ -26,6 +26,7 @@ interface CameraViewProps {
   onBarcodeLookup?: (barcode: string) => void;
   guided?: RequestedAngle | null;
   busy?: boolean;
+  contextBanner?: string | null;
 }
 
 const GUIDE_LABELS: Record<string, string> = {
@@ -46,6 +47,7 @@ export function CameraView({
   onBarcodeLookup,
   guided = null,
   busy = false,
+  contextBanner = null,
 }: CameraViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -323,10 +325,10 @@ export function CameraView({
                 fontWeight: 700,
                 letterSpacing: "0.1em",
                 textTransform: "uppercase",
-                color: "#5eff94",
+                color: contextBanner ? "#ffdf6b" : "#5eff94",
               }}
             >
-              Escáner
+              {contextBanner ? "Modo carrito" : "Escáner"}
             </div>
             <div
               style={{
@@ -405,6 +407,33 @@ export function CameraView({
           )}
 
 
+          {/* Banner contextual claro cuando reemplazas o añades al carrito */}
+          {contextBanner && (
+            <div
+              style={{
+                position: "absolute",
+                top: "calc(env(safe-area-inset-top, 0px) + 64px)",
+                left: "50%",
+                transform: "translateX(-50%)",
+                zIndex: 5,
+                maxWidth: "90%",
+                padding: "7px 14px",
+                borderRadius: 9999,
+                background: "rgba(10,31,26,0.92)",
+                border: "1px solid #ffdf6b",
+                color: "#ffdf6b",
+                fontSize: 12,
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                boxShadow: "0 6px 20px rgba(0,0,0,0.45)",
+              }}
+            >
+              {contextBanner}
+            </div>
+          )}
+
           {/* Retícula centrada de encuadre */}
           {ready && !error && !permissionDenied && (
             <div
@@ -448,7 +477,6 @@ export function CameraView({
                 type="button"
                 onClick={() => {
                   if (onBarcodeLookup) {
-                    onClose();
                     onBarcodeLookup(foundCode);
                   }
                 }}

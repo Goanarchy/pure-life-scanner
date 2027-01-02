@@ -172,7 +172,11 @@ export default function ScannerApp() {
 
   /* Supermarket Cart */
   const [basket, setBasket] = useState<BasketItem[]>([]);
+  const [replaceTarget, setReplaceTarget] = useState<BasketItem | null>(null);
+  const [cartScanActive, setCartScanActive] = useState(false);
+  const [fromCart, setFromCart] = useState(false);
   const replaceTargetRef = useRef<string | null>(null);
+  const cartScanActiveRef = useRef(false);
 
   useEffect(() => {
     setBasket(loadBasket());
@@ -256,10 +260,20 @@ export default function ScannerApp() {
     return normalizeProductText(b.title) === normalizeProductText(resultTitle(e.result[lang]));
   }
 
-  function addEnvelopeToBasket(e: ResultEnvelope, thumb: string | null) {
-    const item = basketItemFromResult(e.result[lang], thumb, lastRecordIdRef.current ?? undefined);
+  function addEnvelopeToBasket(
+    e: ResultEnvelope,
+    thumb: string | null,
+    explicitRecordId?: string,
+    opts?: { returnToCart?: boolean },
+  ) {
+    const item = basketItemFromResult(
+      e.result[lang],
+      thumb,
+      explicitRecordId ?? lastRecordIdRef.current ?? undefined,
+    );
     const target = replaceTargetRef.current;
     replaceTargetRef.current = null;
+    setReplaceTarget(null);
 
     const oldTarget = target ? basket.find((x) => x.id === target) : undefined;
     const dupIdx = !oldTarget ? basket.findIndex((x) => isSameBasketProduct(x, e)) : -1;
@@ -274,6 +288,8 @@ export default function ScannerApp() {
         ...item,
         id: old.id,
         thumb: item.thumb ?? old.thumb,
+        imageUrl: item.imageUrl ?? old.imageUrl,
+        brandLogoUrl: item.brandLogoUrl ?? old.brandLogoUrl,
         recordId: item.recordId ?? old.recordId,
       };
       next = basket.map((x, i) => (i === dupIdx ? merged : x));
@@ -315,8 +331,26 @@ export default function ScannerApp() {
           stars: improvement.starsEarned,
           metrics,
         });
-        return;
+      } else {
+        showToast(lang === "es" ? "Producto reemplazado en el carrito" : "Item replaced in cart");
       }
+      // Regresa directo al carrito tras un reemplazo para ver la mejora inmediata
+      setEnvelope(null);
+      setCartScanActive(false);
+      cartScanActiveRef.current = false;
+      setFromCart(false);
+      setNav("cart");
+      window.scrollTo({ top: 0 });
+      return;
+    }
+
+    if (opts?.returnToCart) {
+      setEnvelope(null);
+      setCartScanActive(false);
+      cartScanActiveRef.current = false;
+      setFromCart(false);
+      setNav("cart");
+      window.scrollTo({ top: 0 });
     }
 
     showToast(
@@ -332,8 +366,10 @@ export default function ScannerApp() {
       (item.barcode ? history.find((h) => sameGtin(h.result.es.product_identity.barcode, item.barcode)) : undefined) ??
       history.find((h) => normalizeProductText(resultTitle(h.result[lang])) === normalizeProductText(item.title));
     if (match) {
-      openRecord(match);
+      setFromCart(true);
+      openRecord(match, true);
     } else if (item.barcode) {
+      setFromCart(true);
       void lookupBarcode(item.barcode);
     }
   }
@@ -347,8 +383,20 @@ export default function ScannerApp() {
   }
 
   function replaceInBasket(id: string) {
+    const found = basket.find((x) => x.id === id) ?? null;
     replaceTargetRef.current = id;
-    openCameraFor(null);
+    setReplaceTarget(found);
+    cartScanActiveRef.current = true;
+    setCartScanActive(true);
+    openCameraFor(null, { keepCartContext: true });
+  }
+
+  function scanFromCart() {
+    replaceTargetRef.current = null;
+    setReplaceTarget(null);
+    cartScanActiveRef.current = true;
+    setCartScanActive(true);
+    openCameraFor(null, { keepCartContext: true });
   }
 
   /* Health & Initial Data */
@@ -379,7 +427,7 @@ export default function ScannerApp() {
   }, []);
 
   /* History (con deduplicación por GTIN canónico / marca+nombre) */
-  async function persist(env: ResultEnvelope, thumb: string | null) {
+  async function persist(env: ResultEnvelope, thumb: string | null): Promise<string> {
     const current = await listHistory();
     const dup = findDuplicateHistory(current, env);
     const rec: HistoryRecord = dup
@@ -417,15 +465,17 @@ export default function ScannerApp() {
     if (dup && !env.meta.demo) {
       showToast(lang === "es" ? "Producto actualizado en tu historial" : "Updated existing product in history");
     }
+    return rec.id;
   }
 
-  function openRecord(rec: HistoryRecord) {
+  function openRecord(rec: HistoryRecord, keepFromCart = false) {
     cancelScan();
     resetPhotos();
     setEnvelope({ result: rec.result, meta: rec.meta });
     setNeedPhoto(null);
     setSheet(null);
     setError(null);
+    if (!keepFromCart) setFromCart(false);
     setNav("home");
     window.scrollTo({ top: 0 });
   }
@@ -468,9 +518,12 @@ export default function ScannerApp() {
       barcodeRef.current = barcode;
       setEnvelope(env);
       setNeedPhoto(deriveNeedPhoto(null, env.result.es));
-      setNav("home");
-      void persist(env, null);
-      if (replaceTargetRef.current) addEnvelopeToBasket(env, null);
+      const recId = await persist(env, null);
+      if (replaceTargetRef.current) {
+        addEnvelopeToBasket(env, null, recId);
+      } else {
+        setNav("home");
+      }
       window.scrollTo({ top: 0 });
     } catch {
       setError({
@@ -537,9 +590,14 @@ export default function ScannerApp() {
           setEnvelope(e);
           setNeedPhoto((prev) => deriveNeedPhoto(prev, e.result.es));
           setScanningState(null);
-          setNav("home");
-          void persist(e, photos[0]?.thumb ?? null);
-          if (replaceTargetRef.current) addEnvelopeToBasket(e, photos[0]?.thumb ?? null);
+          const thumb = photos[0]?.thumb ?? null;
+          void persist(e, thumb).then((recId) => {
+            if (replaceTargetRef.current) {
+              addEnvelopeToBasket(e, thumb, recId);
+            } else {
+              setNav("home");
+            }
+          });
         },
         onError: (e) => {
           if (runIdRef.current !== runId) return;
@@ -655,16 +713,34 @@ export default function ScannerApp() {
   }
 
   /* Camera */
-  function openCameraFor(angle: RequestedAngle | null) {
+  function openCameraFor(angle: RequestedAngle | null, opts?: { keepCartContext?: boolean }) {
     if (scanningRef.current) return;
+    if (!opts?.keepCartContext && !angle) {
+      // Si se abre desde la barra inferior estando en Carrito, conserva contexto de carrito
+      const inCartContext = nav === "cart";
+      cartScanActiveRef.current = inCartContext;
+      setCartScanActive(inCartContext);
+      if (!inCartContext) {
+        replaceTargetRef.current = null;
+        setReplaceTarget(null);
+      }
+    }
     cameraModeRef.current = angle ? "append" : "new";
     setCameraGuided(angle);
     setCameraOpen(true);
   }
 
-  function closeCamera() {
+  function closeCamera(opts?: { cancelled?: boolean }) {
     setCameraOpen(false);
     setCameraGuided(null);
+    // Si el usuario cerró/canceló la cámara sin capturar, limpiamos replaceTarget
+    // para que un escaneo futuro no sobrescriba por error un producto del carrito.
+    if (opts?.cancelled) {
+      replaceTargetRef.current = null;
+      setReplaceTarget(null);
+      cartScanActiveRef.current = false;
+      setCartScanActive(false);
+    }
   }
 
   async function onCameraCapture(blob: Blob, code: string | null) {
@@ -733,6 +809,9 @@ export default function ScannerApp() {
       goHome();
       return;
     }
+    setFromCart(false);
+    setCartScanActive(false);
+    cartScanActiveRef.current = false;
     setNav(tab);
     window.scrollTo({ top: 0 });
   }
@@ -740,6 +819,11 @@ export default function ScannerApp() {
   function goHome() {
     cancelScan();
     resetPhotos();
+    replaceTargetRef.current = null;
+    setReplaceTarget(null);
+    cartScanActiveRef.current = false;
+    setCartScanActive(false);
+    setFromCart(false);
     setEnvelope(null);
     setNeedPhoto(null);
     setSheet(null);
@@ -797,7 +881,7 @@ export default function ScannerApp() {
             <motion.div key="cart" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
               <CartView
                 items={basket}
-                onScan={() => openCameraFor(null)}
+                onScan={scanFromCart}
                 onReplace={replaceInBasket}
                 onRemove={removeFromBasket}
                 onOpenItem={openBasketItem}
@@ -849,6 +933,9 @@ export default function ScannerApp() {
                 onAddFiles={(files) => void handleFiles(files, { append: true })}
                 onRetryRadar={envelope && !envelope.meta.demo && photosRef.current.length > 0 ? retryRadar : undefined}
                 inCart={inCart}
+                cartCount={basket.length}
+                fromCart={fromCart}
+                cartScanActive={cartScanActive}
                 onAddToCart={() => addEnvelopeToBasket(envelope, photosRef.current[0]?.thumb ?? null)}
                 onOpenBasket={() => navigate("cart")}
                 onExploreLabel={(category) => bumpLumi({ kind: "label_explore", category })}
@@ -862,7 +949,10 @@ export default function ScannerApp() {
                 onRetryHealth={() => void loadHealth()}
                 onOpenCamera={(g) => openCameraFor(g ?? null)}
                 onPickFiles={(files) => void handleFiles(files, { append: false })}
-                onBarcodeLookup={(code) => void lookupBarcode(code)}
+                onBarcodeLookup={(code) => {
+            closeCamera();
+            void lookupBarcode(code);
+          }}
                 barcodeLoading={barcodeLoading}
                 onDemo={(demoId) => void runDemo(demoId)}
                 recentHistory={history}
@@ -887,12 +977,26 @@ export default function ScannerApp() {
 
         <CameraView
           open={cameraOpen}
-          onClose={closeCamera}
+          onClose={() => closeCamera({ cancelled: true })}
           guided={cameraGuided}
           busy={preparing}
+          contextBanner={
+            replaceTarget
+              ? lang === "es"
+                ? `Reemplazando: ${replaceTarget.title.slice(0, 26)}${replaceTarget.score !== null ? ` (${replaceTarget.score})` : ""}`
+                : `Replacing: ${replaceTarget.title.slice(0, 26)}${replaceTarget.score !== null ? ` (${replaceTarget.score})` : ""}`
+              : cartScanActive
+                ? lang === "es"
+                  ? "Escaneando para añadir a tu carrito"
+                  : "Scanning to add to your cart"
+                : null
+          }
           onCapture={onCameraCapture}
           onUpload={onCameraUpload}
-          onBarcodeLookup={(code) => void lookupBarcode(code)}
+          onBarcodeLookup={(code) => {
+            closeCamera();
+            void lookupBarcode(code);
+          }}
         />
 
         {scanning && (

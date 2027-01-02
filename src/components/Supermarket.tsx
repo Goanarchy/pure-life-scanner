@@ -16,6 +16,8 @@ export interface BasketItem {
   score: number | null;
   grade: string;
   thumb: string | null;
+  imageUrl?: string | null;
+  brandLogoUrl?: string | null;
   ts: number;
   sugars: number | null;
   sodium: number | null;
@@ -36,6 +38,8 @@ export function basketItemFromResult(result: ScanResult, thumb: string | null, r
     score: result.deterministic_verdict.score_0_to_100,
     grade: result.deterministic_verdict.grade_label,
     thumb,
+    imageUrl: result.product_identity.image_url ?? null,
+    brandLogoUrl: result.product_identity.brand_logo_url ?? null,
     ts: Date.now(),
     sugars: per.total_sugars_g ?? null,
     sodium: per.sodium_mg ?? null,

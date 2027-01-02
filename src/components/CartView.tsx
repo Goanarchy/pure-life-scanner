@@ -2,8 +2,9 @@
 
 import { useMemo } from "react";
 import { motion } from "motion/react";
-import { ShoppingBasket, Trash2, RefreshCw, ScanLine, AlertTriangle, ChefHat } from "lucide-react";
+import { ShoppingBasket, Trash2, RefreshCw, ScanLine, AlertTriangle, ChefHat, Plus, ArrowRight, CheckCircle2 } from "lucide-react";
 import { Button, Card, Chip } from "./UI";
+import { ProductImage } from "./ProductImage";
 import { ScoreDial } from "@/components/viz/NutritionViz";
 import type { BasketItem } from "./Supermarket";
 import { usePrefs } from "@/components/providers";
@@ -152,14 +153,70 @@ export function CartView({ items, onScan, onReplace, onRemove, onOpenItem, onOpe
               </div>
             )}
 
-            {onOpenRecipes && (
-              <div style={{ marginTop: 14 }}>
-                <Button variant="primary" size="md" fullWidth onClick={onOpenRecipes} leftIcon={<ChefHat size={17} strokeWidth={2.2} />}>
-                  {es ? "Cocinar con mi carrito" : "Cook with my cart"}
+            {/* Acciones principales siempre visibles: Seguir escaneando + Cocinar */}
+            <div style={{ display: "grid", gridTemplateColumns: onOpenRecipes ? "1fr 1fr" : "1fr", gap: 8, marginTop: 14 }}>
+              <Button variant="primary" size="md" fullWidth onClick={onScan} leftIcon={<Plus size={16} strokeWidth={2.5} />}>
+                {es ? "Escanear otro" : "Scan another"}
+              </Button>
+              {onOpenRecipes && (
+                <Button variant="secondary" size="md" fullWidth onClick={onOpenRecipes} leftIcon={<ChefHat size={16} strokeWidth={2.2} />}>
+                  {es ? "Cocinar" : "Cook"}
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
           </Card>
+
+          {/* Guía de siguiente paso para no perder continuidad */}
+          {sorted[0] && sorted[0].score !== null && sorted[0].score < 50 ? (
+            <Card
+              style={{
+                padding: "12px 14px",
+                background: "rgba(255,191,61,0.1)",
+                border: "1px solid rgba(255,191,61,0.35)",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 750, letterSpacing: "0.07em", textTransform: "uppercase", color: "#ffbf3d" }}>
+                  {es ? "Siguiente paso recomendado" : "Recommended next step"}
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 680, color: "var(--ink)", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {es
+                    ? `Mejora "${sorted[0].title}" (${sorted[0].score}/100)`
+                    : `Upgrade "${sorted[0].title}" (${sorted[0].score}/100)`}
+                </div>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onReplace(sorted[0].id)}
+                rightIcon={<ArrowRight size={14} />}
+                style={{ borderColor: "#ffbf3d", color: "#ffdf6b", flexShrink: 0, padding: "0 12px" }}
+              >
+                {es ? "Cambiar" : "Swap"}
+              </Button>
+            </Card>
+          ) : items.length >= 2 && agg.avg !== null && agg.avg >= 70 ? (
+            <Card
+              style={{
+                padding: "12px 14px",
+                background: "rgba(66,245,138,0.09)",
+                border: "1px solid rgba(66,245,138,0.3)",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+              }}
+            >
+              <CheckCircle2 size={20} color="#42f58a" style={{ flexShrink: 0 }} />
+              <div style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: "var(--ink)" }}>
+                {es
+                  ? "¡Carrito equilibrado! Sigue agregando productos o descubre recetas con lo que llevas."
+                  : "Balanced basket! Keep adding items or explore recipes with what you have."}
+              </div>
+            </Card>
+          ) : null}
 
           <div className="pls-eyebrow" style={{ padding: "2px 4px 0" }}>
             {es ? "Prioridad de reemplazo (menor a mayor puntaje)" : "Swap priority (lowest to highest score)"}
@@ -185,31 +242,14 @@ export function CartView({ items, onScan, onReplace, onRemove, onOpenItem, onOpe
                       style={{ display: "flex", alignItems: "center", gap: 12, cursor: onOpenItem ? "pointer" : "default" }}
                     >
                       <span style={{ width: 4, alignSelf: "stretch", borderRadius: 9999, background: color, flexShrink: 0 }} />
-                      {it.thumb ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={it.thumb}
-                          alt=""
-                          style={{ width: 46, height: 46, borderRadius: 12, objectFit: "cover", flexShrink: 0, border: "1px solid var(--stroke)" }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: 46,
-                            height: 46,
-                            borderRadius: 12,
-                            background: "var(--glass)",
-                            border: "1px solid var(--stroke)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            color: "var(--ink-faint)",
-                            flexShrink: 0,
-                          }}
-                        >
-                          <ShoppingBasket size={18} />
-                        </div>
-                      )}
+                      <ProductImage
+                        src={it.imageUrl ?? it.thumb}
+                        brandLogoUrl={it.brandLogoUrl}
+                        alt={it.title}
+                        fallbackLetter={(it.title || "?").slice(0, 1).toUpperCase()}
+                        size={48}
+                        radius={12}
+                      />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {it.title}
